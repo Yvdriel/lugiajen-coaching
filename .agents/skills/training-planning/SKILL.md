@@ -5,7 +5,7 @@ description: Plan, log and review kata training for a Lu Gia Jen athlete through
 
 # Training planning
 
-Method and formulas: invoke `kata-methodology`. Data: the `lugiajen` MCP server (`.mcp.json`, localhost; needs `LUGIAJEN_MCP_TOKEN` in the shell. Production is the user-scoped `lugiajen-prod` server).
+Method and formulas: invoke `kata-methodology`. Data: the lugiajen MCP server. Claude Code: `lugiajen` is localhost (`.mcp.json`, needs `LUGIAJEN_MCP_TOKEN`), `lugiajen-prod` is production. Codex: `lugiajen` is production (needs `LUGIAJEN_PROD_MCP_TOKEN`). Real athlete data lives in production; use it unless the coach asks for local.
 
 ## 1. Always first
 

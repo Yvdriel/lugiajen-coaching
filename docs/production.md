@@ -21,6 +21,9 @@ feature-complete (Ch1–Ch12).
   `LUGIAJEN_MCP_TOKEN` in your shell (read by `.mcp.json`, which points at localhost). To plan
   against prod, add a user-scoped server once:
   `claude mcp add --scope user --transport http lugiajen-prod https://<prod>/api/mcp --header "Authorization: Bearer <prod token>"`.
+  Codex: add `[mcp_servers.lugiajen]` with `url = "https://<prod>/api/mcp"` and
+  `bearer_token_env_var = "LUGIAJEN_PROD_MCP_TOKEN"` to `~/.codex/config.toml`, and export that
+  variable in your shell. Skills for both tools live in `.agents/skills/`.
 - Run `pnpm db:migrate` against the production DB before first boot; seed the coach account
   (`pnpm db:seed`) or create it via the invite/seed flow. There is **no public registration**.
 
