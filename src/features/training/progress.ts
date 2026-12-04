@@ -54,7 +54,7 @@ export function weeklyVli(args: {
       sessionsDone: done.length,
       sessionsSkipped: inWeek.filter((s) => s.skippedAt != null).length,
       sessionsPlanned: inWeek.filter(
-        (s) => s.skippedAt == null && s.date > args.today,
+        (s) => s.skippedAt == null && !isSessionDone(s, args.today),
       ).length,
       total: sessionVli(doneBlocks),
       perKata: Object.fromEntries(vliPerKata(doneBlocks)),

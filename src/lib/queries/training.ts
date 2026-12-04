@@ -321,7 +321,22 @@ export async function setSessionSkipped(
 ): Promise<void> {
   await db
     .update(trainingSessions)
-    .set({ skippedAt: skipped ? new Date() : null })
+    .set(
+      skipped ? { skippedAt: new Date(), loggedAt: null } : { skippedAt: null },
+    )
+    .where(eq(trainingSessions.id, sessionId));
+}
+
+/** Athlete confirmed the session from the portal. Logged and skipped exclude each other. */
+export async function setSessionLogged(
+  sessionId: string,
+  logged: boolean,
+): Promise<void> {
+  await db
+    .update(trainingSessions)
+    .set(
+      logged ? { loggedAt: new Date(), skippedAt: null } : { loggedAt: null },
+    )
     .where(eq(trainingSessions.id, sessionId));
 }
 

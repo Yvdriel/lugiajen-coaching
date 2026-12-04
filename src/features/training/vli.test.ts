@@ -169,6 +169,15 @@ describe("done and weeks", () => {
     ).toBe(false);
   });
 
+  it("a logged session is done before its date, unless skipped", () => {
+    const logged = { date: "2026-09-19", skippedAt: null, loggedAt: new Date() };
+    expect(isSessionDone(logged, "2026-09-18")).toBe(true);
+    expect(isSessionDone({ ...logged, loggedAt: null }, "2026-09-18")).toBe(false);
+    expect(
+      isSessionDone({ ...logged, skippedAt: new Date() }, "2026-09-18"),
+    ).toBe(false);
+  });
+
   it("weekStartOf returns the Monday", () => {
     expect(weekStartOf("2026-09-18")).toBe("2026-09-14"); // Friday
     expect(weekStartOf("2026-09-14")).toBe("2026-09-14"); // Monday

@@ -11,6 +11,7 @@ import {
   type TimingRow,
 } from "@/lib/queries/training";
 import { forPortal, type SessionWithVli, withVli } from "./context";
+import { isIsoDate, landingDate, loggableFrom, sessionStatus } from "./day-view";
 import { weeklyVli, type WeekVli } from "./progress";
 import { allowedSplits } from "./schema";
 import { addDays, todayIso, type Split, weekStartOf } from "./vli";
@@ -155,6 +156,60 @@ export async function loadTrainingPage(
   }
 
   return base;
+}
+
+export type DayFlowData = {
+  today: string;
+  date: string; // first day of the selected slot (the Friday for Friday to Sunday)
+  sessionId: string | null; // `?session=`, when it is a session of that day's slot
+  grid: WeekGrid; // the selected day's week
+  prevDate: string; // day the week arrows land on
+  nextDate: string;
+  next: SessionWithVli | null; // first open session after this week whose slot has not passed
+};
+
+const NEXT_HORIZON_DAYS = 60; // same lookahead as getTrainingSummary
+
+/**
+ * Portal day flow: one week of sessions around `?date=` (default today). Portal
+ * only, so every session goes through forPortal before it leaves the server.
+ */
+export async function loadDayFlow(
+  athleteId: string,
+  q: { date?: string; session?: string },
+): Promise<DayFlowData> {
+  const today = todayIso();
+  const date = loggableFrom(isIsoDate(q.date) ? q.date : today);
+  const weekStart = weekStartOf(date);
+  // From the start of today's slot: on a Saturday the Friday session is still to do.
+  const open = loggableFrom(today);
+  const nextFrom = addDays(weekStart, 7) > open ? addDays(weekStart, 7) : open;
+
+  // The neighbouring weeks ride along so the week arrows know where to land.
+  const [timing, around, ahead] = await Promise.all([
+    getTimingLookup(athleteId),
+    listSessions(athleteId, addDays(weekStart, -7), addDays(weekStart, 13)),
+    listSessions(athleteId, nextFrom, addDays(nextFrom, NEXT_HORIZON_DAYS)),
+  ]);
+  const prep = (s: SessionRow) => forPortal(withVli(s, timing, today));
+  const gridOf = (ws: string) =>
+    buildWeekGrid(around.filter((s) => weekStartOf(s.date) === ws).map(prep), ws);
+  const grid = gridOf(weekStart);
+  const next = ahead.find((s) => sessionStatus(s) === "open");
+
+  return {
+    today,
+    date,
+    sessionId:
+      grid.days
+        .filter((d) => loggableFrom(d.date) === date)
+        .flatMap((d) => d.sessions)
+        .find((s) => s.id === q.session)?.id ?? null,
+    grid,
+    prevDate: landingDate(gridOf(addDays(weekStart, -7)), today),
+    nextDate: landingDate(gridOf(addDays(weekStart, 7)), today),
+    next: next ? prep(next) : null,
+  };
 }
 
 export type TrainingSummary = {

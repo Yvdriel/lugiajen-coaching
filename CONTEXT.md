@@ -13,7 +13,7 @@ An intended training period for one athlete, usually aimed at a target competiti
 _Avoid_: Schema, program, schedule
 
 **Session**:
-One training on one date for one athlete. Assumed done once its date has passed unless marked skipped.
+One training on one date for one athlete. Assumed done once its date has passed unless marked skipped. Logged means the athlete confirmed it from the portal (`logged_at`); logged and skipped exclude each other. A session dated Friday, Saturday or Sunday can be logged from that Friday, and a logged session counts as done even before its date.
 _Avoid_: Training, workout (see below)
 
 **Block**:

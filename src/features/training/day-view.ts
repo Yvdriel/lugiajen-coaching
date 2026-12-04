@@ -1,0 +1,389 @@
+import type { Messages } from "@/messages";
+import type { BlockRow, SessionRow } from "@/lib/queries/training";
+import type { SessionWithVli } from "./context";
+import { addDays, blockVolume, isKataBlock, weekStartOf } from "./vli";
+import { mainKata, sectionsArrow, type WeekGrid } from "./week-view";
+
+// Pure decisions behind the portal day flow (one day, one session, log it).
+// No React, no DB. Texts come in as the training message catalog.
+
+type T = Messages["athlete"]["training"];
+
+export type SessionStatus = "open" | "logged" | "skipped";
+export type DayMark = "none" | "dot" | "tick" | "dash";
+
+/** Fill the `{name}` holes of a message. */
+export function fill(tpl: string, vars: Record<string, string | number>): string {
+  return tpl.replace(/\{(\w+)\}/g, (m, k: string) =>
+    k in vars ? String(vars[k]) : m,
+  );
+}
+
+/** A real calendar date as YYYY-MM-DD (query params reach here unvalidated). */
+export function isIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+export function sessionStatus(s: {
+  loggedAt: Date | null;
+  skippedAt: Date | null;
+}): SessionStatus {
+  return s.skippedAt != null ? "skipped" : s.loggedAt != null ? "logged" : "open";
+}
+
+/** Strip mark: tick only when every non-skipped session is logged, dash when all are skipped. */
+export function dayMark(
+  sessions: { loggedAt: Date | null; skippedAt: Date | null }[],
+): DayMark {
+  if (sessions.length === 0) return "none";
+  const st = sessions.map(sessionStatus);
+  if (st.every((x) => x === "skipped")) return "dash";
+  return st.every((x) => x !== "open") ? "tick" : "dot";
+}
+
+// ── Slots ────────────────────────────────────────────────────────────────────
+// The week has five slots: Monday to Thursday, and one for Friday to Sunday. The
+// athlete trains the weekend session on whichever of those three days fits.
+
+/**
+ * First day a session may be logged: its own date Monday to Thursday, the Friday
+ * of its week for Friday, Saturday and Sunday. Also the first day of its slot.
+ */
+export function loggableFrom(date: string): string {
+  const friday = addDays(weekStartOf(date), 4);
+  return date > friday ? friday : date;
+}
+
+/** Last day of the slot a date falls in: itself Monday to Thursday, else the Sunday. */
+export function slotEnd(date: string): string {
+  const monday = weekStartOf(date);
+  return date >= addDays(monday, 4) ? addDays(monday, 6) : date;
+}
+
+export type Slot<S> = { start: string; end: string; sessions: S[] };
+
+/** The five slots of a week; `sessions` in date order land in their slot in that order. */
+export function weekSlots<S extends { date: string }>(
+  weekStart: string,
+  sessions: S[],
+): Slot<S>[] {
+  return [0, 1, 2, 3, 4].map((i) => {
+    const start = addDays(weekStart, i);
+    return {
+      start,
+      end: slotEnd(start),
+      sessions: sessions.filter((s) => loggableFrom(s.date) === start),
+    };
+  });
+}
+
+/** Values can change on an open session (or a logged one being edited), once its slot has begun. */
+export function isEditable(
+  status: SessionStatus,
+  date: string,
+  today: string,
+  editing: boolean,
+): boolean {
+  return (
+    loggableFrom(date) <= today &&
+    (status === "open" || (status === "logged" && editing))
+  );
+}
+
+/** Whole days from `today` to `date` (negative = past). */
+export function dayOffset(date: string, today: string): number {
+  return Math.round(
+    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  );
+}
+
+/**
+ * Caption of the slot `date` falls in; `long` is that slot spelled out. One day:
+ * "Vandaag, vrijdag 4 december" / "Morgen, …" / "Gisteren, …" / "Dinsdag 1 december".
+ * Friday to Sunday: "Dit weekend, vrijdag 4 t/m zondag 6 december" when today is in it.
+ */
+export function whenLabel(date: string, today: string, long: string, t: T): string {
+  const start = loggableFrom(date);
+  const end = slotEnd(date);
+  if (start !== end) {
+    if (start <= today && today <= end) return fill(t.day.whenThisWeekend, { date: long });
+  } else {
+    const rel = dayOffset(date, today);
+    if (rel === 0) return fill(t.day.whenToday, { date: long });
+    if (rel === 1) return fill(t.day.whenTomorrow, { date: long });
+    if (rel === -1) return fill(t.day.whenYesterday, { date: long });
+  }
+  return long.charAt(0).toUpperCase() + long.slice(1);
+}
+
+/** The session's name on screen: its main kata, else its title. */
+export function headline(s: SessionRow): string | null {
+  return mainKata(s) ?? s.title;
+}
+
+/** The session shown for a slot: the asked one when it is in that slot, else the first. */
+export function pickSession<S extends { id: string }>(
+  sessions: S[],
+  id: string | null,
+): S | null {
+  return sessions.find((s) => s.id === id) ?? sessions[0] ?? null;
+}
+
+/**
+ * Slot a week arrow lands on, as its first day: today's slot in the current week,
+ * else the first slot with a training, else Monday.
+ */
+export function landingDate(grid: WeekGrid, today: string): string {
+  if (weekStartOf(today) === grid.weekStart) return loggableFrom(today);
+  return loggableFrom(
+    grid.days.find((d) => d.sessions.length > 0)?.date ?? grid.weekStart,
+  );
+}
+
+/**
+ * "Volgende training" of a slot without one: the first session still to do (not
+ * skipped, not logged) in a later slot that has not passed. `week` is this week's
+ * sessions in date order, `afterWeek` the loader's lookahead.
+ */
+export function nextTraining<S extends SessionRow>(
+  week: S[],
+  afterWeek: S | null,
+  date: string,
+  today: string,
+): S | null {
+  const after = slotEnd(date);
+  return (
+    [...week, ...(afterWeek ? [afterWeek] : [])].find(
+      (s) =>
+        sessionStatus(s) === "open" && s.date > after && slotEnd(s.date) >= today,
+    ) ?? null
+  );
+}
+
+/** Reps over kata blocks (reps × rounds × sections): as planned and as logged. */
+export function totalReps(blocks: BlockRow[]): { planned: number; effective: number } {
+  let planned = 0;
+  let effective = 0;
+  for (const b of blocks) {
+    planned += blockVolume({ ...b, actualReps: null, skipped: false });
+    effective += blockVolume(b);
+  }
+  return { planned, effective };
+}
+
+export function durationMin(s: { durationSec: number | null }): number | null {
+  return s.durationSec == null ? null : Math.round(s.durationSec / 60);
+}
+
+/** Line under the title for a day with a session. `status` is what the screen presents. */
+export function sessionSummary(
+  s: SessionWithVli,
+  status: SessionStatus,
+  today: string,
+  t: T,
+): string {
+  if (status === "skipped") return t.skipped;
+  const { planned, effective } = totalReps(s.blocks);
+  const reps = planned > 0 ? fill(t.day.reps, { n: effective }) : null;
+  if (status === "logged") {
+    const of =
+      reps && effective !== planned ? ` ${fill(t.day.ofPlanned, { n: planned })}` : "";
+    return reps ? `${t.day.logged}, ${reps}${of}` : t.day.logged;
+  }
+  const min = durationMin(s);
+  const parts = [reps, min == null ? null : fill(t.day.about, { n: min })].filter(
+    (x): x is string => x != null,
+  );
+  const line = parts.join(", ");
+  const text = line.charAt(0).toUpperCase() + line.slice(1);
+  return slotEnd(s.date) < today && s.loggedAt == null
+    ? `${t.day.notLoggedYet} ${text}`.trim()
+    : text;
+}
+
+// ── Rows ─────────────────────────────────────────────────────────────────────
+
+export type DayRow = {
+  id: string;
+  kata: boolean;
+  name: string;
+  lines: string[]; // secondary lines under the name
+  value: string; // "7×", "15 min", "Niet gedaan" or ""
+  changed: boolean; // differs from the plan
+  planNote: string | null; // "plan 7×", only when changed
+};
+
+export type DayGroup = { part: number; head: string; rows: DayRow[] };
+
+function fmtRest(sec: number): string {
+  return sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
+}
+
+/** Reps a kata block shows and its sheet starts on: 0 when not done. */
+export function shownReps(b: BlockRow): number {
+  return b.skipped ? 0 : (b.actualReps ?? b.reps ?? 0);
+}
+
+/** How many times the stepper value is performed: rounds × sections. */
+export function repsFactor(b: BlockRow): number {
+  return b.rounds * (b.sections?.length ?? 1);
+}
+
+/** What one rep count stands for: per section, per round or the whole block. */
+export function repsUnit(b: BlockRow, t: T): string {
+  if ((b.sections?.length ?? 1) > 1) return t.day.perSection;
+  return b.rounds > 1 ? t.day.perRound : t.day.inTotal;
+}
+
+/** Non-kata labels read "Warming-up: foam roll, …": name before the colon, detail after. */
+export function splitLabel(label: string | null): { name: string; detail: string | null } {
+  const text = label ?? "";
+  const i = text.indexOf(": ");
+  return i === -1
+    ? { name: text, detail: null }
+    : { name: text.slice(0, i), detail: text.slice(i + 2).trim() || null };
+}
+
+function kataLines(b: BlockRow, t: T): string[] {
+  const sections = (b.sections?.length ?? 1) > 1;
+  const first = [
+    b.split === "full" ? t.day.fullKata : sectionsArrow(b),
+    repsUnit(b, t),
+    ...(b.rounds > 1 ? [fill(t.day.rounds, { n: b.rounds })] : []),
+  ].join(", ");
+  const rest: string[] = [];
+  if (b.restRepSec) rest.push(fill(t.day.restPerRep, { t: fmtRest(b.restRepSec) }));
+  if (b.restSectionSec) {
+    const tpl = sections
+      ? t.day.restBetweenSections
+      : b.rounds > 1
+        ? t.day.restBetweenRounds
+        : t.day.restAfter;
+    rest.push(fill(tpl, { t: fmtRest(b.restSectionSec) }));
+  }
+  if (b.vest) rest.push(t.day.vest);
+  return [first, ...(rest.length > 0 ? [rest.join(", ")] : []), ...(b.notes ? [b.notes] : [])];
+}
+
+export function blockRow(b: BlockRow, t: T): DayRow {
+  if (isKataBlock(b)) {
+    const plan = b.reps ?? 0;
+    const v = shownReps(b);
+    return {
+      id: b.id,
+      kata: true,
+      name: b.kataName ?? "",
+      lines: kataLines(b, t),
+      value: v === 0 ? t.day.notDone : `${v}×`,
+      changed: v !== plan,
+      planNote: v !== plan ? fill(t.day.plan, { value: `${plan}×` }) : null,
+    };
+  }
+  const { name, detail } = splitLabel(b.label);
+  const min = b.minutes == null ? "" : `${b.minutes} ${t.min}`;
+  return {
+    id: b.id,
+    kata: false,
+    name,
+    lines: [detail, b.notes].filter((x): x is string => !!x),
+    value: b.skipped ? t.day.notDone : min,
+    changed: b.skipped,
+    planNote: b.skipped && min ? fill(t.day.plan, { value: min }) : null,
+  };
+}
+
+/** Blocks grouped by part (sorted), each group headed by the part's name. */
+export function blockGroups(blocks: BlockRow[], t: T): DayGroup[] {
+  const parts = [...new Set(blocks.map((b) => b.part))].sort((a, b) => a - b);
+  return parts.map((part) => ({
+    part,
+    head: t.parts[part as keyof T["parts"]] ?? "",
+    rows: blocks.filter((b) => b.part === part).map((b) => blockRow(b, t)),
+  }));
+}
+
+/** Line under the stepper: "Gepland 7. Samen 28 herhalingen." */
+export function stepperLine(b: BlockRow, value: number, t: T): string {
+  const plan = b.reps ?? 0;
+  return value === 0
+    ? fill(t.day.sheetNotDone, { plan })
+    : fill(t.day.sheetPlanned, { plan, total: value * repsFactor(b) });
+}
+
+// ── Writes ───────────────────────────────────────────────────────────────────
+
+/** One portal write: applied optimistically and sent as the action's FormData. */
+export type DayPatch =
+  | { kind: "logBlock"; id: string; reps: number | null; skipped: boolean }
+  | { kind: "logSession"; id: string; logged: boolean }
+  | { kind: "skipSession"; id: string; skipped: boolean }
+  | { kind: "athleteNotes"; id: string; text: string };
+
+/** Stepper result for a kata block: the plan is "as planned", 0 is "not done". */
+export function repsPatch(b: BlockRow, value: number): DayPatch {
+  if (value === 0) return { kind: "logBlock", id: b.id, reps: null, skipped: true };
+  return {
+    kind: "logBlock",
+    id: b.id,
+    reps: value === b.reps ? null : value,
+    skipped: false,
+  };
+}
+
+/** "Gedaan / Niet gedaan" for a block without reps. */
+export function donePatch(b: BlockRow, done: boolean): DayPatch {
+  return { kind: "logBlock", id: b.id, reps: null, skipped: !done };
+}
+
+/** True when the patch would write what the block already holds. */
+export function isNoop(b: BlockRow, p: DayPatch): boolean {
+  return p.kind === "logBlock" && p.reps === b.actualReps && p.skipped === b.skipped;
+}
+
+export function patchFields(p: DayPatch): Record<string, string> {
+  switch (p.kind) {
+    case "logBlock":
+      return {
+        kind: p.kind,
+        id: p.id,
+        reps: p.reps == null ? "" : String(p.reps),
+        skipped: String(p.skipped),
+      };
+    case "logSession":
+      return { kind: p.kind, id: p.id, logged: String(p.logged) };
+    case "skipSession":
+      return { kind: p.kind, id: p.id, skipped: String(p.skipped) };
+    case "athleteNotes":
+      return { kind: p.kind, id: p.id, text: p.text };
+  }
+}
+
+/** The sessions as the server will return them once the write lands. */
+export function applyPatch<S extends SessionRow>(
+  sessions: S[],
+  p: DayPatch,
+  now: Date = new Date(),
+): S[] {
+  if (p.kind === "logBlock") {
+    return sessions.map((s) =>
+      s.blocks.some((b) => b.id === p.id)
+        ? {
+            ...s,
+            blocks: s.blocks.map((b) =>
+              b.id === p.id ? { ...b, actualReps: p.reps, skipped: p.skipped } : b,
+            ),
+          }
+        : s,
+    );
+  }
+  return sessions.map((s) => {
+    if (s.id !== p.id) return s;
+    if (p.kind === "logSession")
+      return p.logged ? { ...s, loggedAt: now, skippedAt: null } : { ...s, loggedAt: null };
+    if (p.kind === "skipSession")
+      return p.skipped ? { ...s, skippedAt: now, loggedAt: null } : { ...s, skippedAt: null };
+    return { ...s, athleteNotes: p.text.trim() || null };
+  });
+}

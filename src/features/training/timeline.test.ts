@@ -11,6 +11,7 @@ describe("buildTimeline", () => {
           date: "2026-09-10",
           title: null,
           skippedAt: null,
+          loggedAt: new Date("2026-09-10T18:00:00Z"),
           blocks: [
             {
               kataId: "k",
@@ -75,6 +76,9 @@ describe("buildTimeline", () => {
     ]);
     const s = out[2];
     expect(s.kind === "session" && s.status).toBe("done");
+    expect(s.kind === "session" && s.loggedAt).toEqual(
+      new Date("2026-09-10T18:00:00Z"),
+    );
     expect(s.kind === "session" && s.load).toBe(2);
     expect(s.kind === "session" && s.kata).toEqual(["Enpi"]);
   });

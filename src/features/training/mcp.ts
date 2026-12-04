@@ -193,7 +193,7 @@ export function registerTrainingTools(server: McpServer): void {
     {
       title: "List sessions",
       description:
-        "Sessions (planned and done) for an athlete between two dates inclusive, each with blocks, computed VLI, estimated duration (durationSec, null when missingTimings is non-empty) and done flag.",
+        "Sessions (planned and done) for an athlete between two dates inclusive, each with blocks, computed VLI, estimated duration (durationSec, null when missingTimings is non-empty) and done flag. loggedAt = the athlete confirmed it in the portal (done stays date-derived).",
       inputSchema: z.object({ athleteId: uuid, from: isoDate, to: isoDate }),
     },
     ({ athleteId, from, to }) =>
@@ -441,7 +441,7 @@ export function registerTrainingTools(server: McpServer): void {
     {
       title: "Skip session",
       description:
-        "Mark a session as not done (skipped=true) or undo that. Sessions are otherwise assumed done once their date has passed.",
+        "Mark a session as not done (skipped=true) or undo that. Sessions are otherwise assumed done once their date has passed. Skipping clears loggedAt.",
       inputSchema: z.object({
         sessionId: uuid,
         skipped: z.boolean().default(true),

@@ -14,13 +14,16 @@ import {
   deleteLearning as deleteLearningRow,
   getBlockOwner,
   getSessionById,
+  setSessionLogged,
   setSessionSkipped,
   updateBlock,
   updateSessionAthleteNotes,
   upsertTimings,
 } from "@/lib/queries/training";
 import { prepareRateLimiter } from "@/lib/rate-limit";
+import { loggableFrom } from "./day-view";
 import { splitSchema, timingInputSchema } from "./schema";
+import { todayIso } from "./vli";
 
 export type LearningFormState = { ok: boolean; message?: string };
 export type TrainingFormState = { ok: boolean; message?: string };
@@ -58,6 +61,15 @@ const writeSchema = z.discriminatedUnion("kind", [
     reps: z.union([z.literal(""), z.coerce.number().int().min(0).max(99)]),
   }),
   z.object({ kind: z.literal("athleteNotes"), id: z.uuid(), text: z.string().max(2000) }),
+  z.object({ kind: z.literal("logSession"), id: z.uuid(), logged: z.coerce.boolean() }),
+  // One write for "done as planned" (reps "", skipped false), "done N reps" and
+  // "not done" (reps "", skipped true).
+  z.object({
+    kind: z.literal("logBlock"),
+    id: z.uuid(),
+    reps: z.union([z.literal(""), z.coerce.number().int().min(0).max(99)]),
+    skipped: z.coerce.boolean(),
+  }),
 ]);
 type Write = z.infer<typeof writeSchema>;
 
@@ -66,30 +78,37 @@ function parseWrite(fd: FormData): Write | null {
     kind: fd.get("kind"),
     id: fd.get("id"),
     skipped: fd.get("skipped") === "true",
+    logged: fd.get("logged") === "true",
     reps: fd.get("reps") ?? "",
     text: fd.get("text") ?? "",
   });
   return r.success ? r.data : null;
 }
 
-/** Ownership check against the athlete, then apply. Returns the session id. */
-async function applyWrite(athleteId: string, w: Write): Promise<string | null> {
-  if (w.kind === "skipBlock" || w.kind === "actualReps") {
+const NOT_FOUND: TrainingFormState = { ok: false, message: "Niet gevonden." };
+
+/** Ownership check against the athlete, then apply. */
+async function applyWrite(athleteId: string, w: Write): Promise<TrainingFormState> {
+  if (w.kind === "skipBlock" || w.kind === "actualReps" || w.kind === "logBlock") {
     const owner = await getBlockOwner(w.id);
-    if (!owner || owner.athleteId !== athleteId) return null;
-    await updateBlock(
-      w.id,
-      w.kind === "skipBlock"
-        ? { skipped: w.skipped }
-        : { actualReps: w.reps === "" ? null : w.reps },
-    );
-    return owner.sessionId;
+    if (!owner || owner.athleteId !== athleteId) return NOT_FOUND;
+    await updateBlock(w.id, {
+      ...(w.kind !== "actualReps" && { skipped: w.skipped }),
+      ...(w.kind !== "skipBlock" && { actualReps: w.reps === "" ? null : w.reps }),
+    });
+    return { ok: true };
   }
   const s = await getSessionById(w.id);
-  if (!s || s.athleteId !== athleteId) return null;
+  if (!s || s.athleteId !== athleteId) return NOT_FOUND;
   if (w.kind === "skipSession") await setSessionSkipped(w.id, w.skipped);
-  else await updateSessionAthleteNotes(w.id, w.text.trim() || null);
-  return s.id;
+  else if (w.kind === "logSession") {
+    // Same UTC day as isSessionDone: a session cannot be confirmed before its slot
+    // opens (its date, or the Friday for a Friday to Sunday session).
+    if (w.logged && loggableFrom(s.date) > todayIso())
+      return { ok: false, message: "Deze training is nog niet geweest." };
+    await setSessionLogged(w.id, w.logged);
+  } else await updateSessionAthleteNotes(w.id, w.text.trim() || null);
+  return { ok: true };
 }
 
 function revalidateTraining(athleteId: string, viewToken: string) {
@@ -107,10 +126,9 @@ export async function trainingWrite(
   const a = await getAthleteById(athleteId);
   const w = parseWrite(formData);
   if (!a || !w) return { ok: false, message: "Ongeldige invoer." };
-  const sid = await applyWrite(a.id, w);
-  if (!sid) return { ok: false, message: "Niet gevonden." };
-  revalidateTraining(a.id, a.viewToken);
-  return { ok: true };
+  const r = await applyWrite(a.id, w);
+  if (r.ok) revalidateTraining(a.id, a.viewToken);
+  return r;
 }
 
 /**
@@ -133,10 +151,9 @@ export async function portalTrainingWrite(
   if (!a || isPortalBlocked(a)) return { ok: false, message: "Niet gevonden." };
   const w = parseWrite(formData);
   if (!w) return { ok: false, message: "Ongeldige invoer." };
-  const sid = await applyWrite(a.id, w);
-  if (!sid) return { ok: false, message: "Niet gevonden." };
-  revalidateTraining(a.id, a.viewToken);
-  return { ok: true };
+  const r = await applyWrite(a.id, w);
+  if (r.ok) revalidateTraining(a.id, a.viewToken);
+  return r;
 }
 
 // ── Section timings (coach only) ─────────────────────────────────────────────

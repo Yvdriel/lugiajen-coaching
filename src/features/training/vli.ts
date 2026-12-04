@@ -161,12 +161,15 @@ export function sessionDurationSec(
   return { seconds, missing };
 }
 
-/** Done = date passed (or today) and not skipped. Dates are YYYY-MM-DD strings. */
+/**
+ * Done = not skipped, and its date passed (or today) or the athlete logged it (a
+ * weekend session can be logged before its date). Dates are YYYY-MM-DD strings.
+ */
 export function isSessionDone(
-  s: { date: string; skippedAt: Date | null },
+  s: { date: string; skippedAt: Date | null; loggedAt?: Date | null },
   today: string,
 ): boolean {
-  return s.skippedAt == null && s.date <= today;
+  return s.skippedAt == null && (s.date <= today || s.loggedAt != null);
 }
 
 /** Monday (YYYY-MM-DD) of the ISO week containing `isoDate`. */

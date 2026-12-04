@@ -461,7 +461,7 @@ export function registerCoachingTools(server: McpServer): void {
     {
       title: "Athlete timeline",
       description:
-        "Everything that happened to one athlete between two dates, newest first: sessions (VLI, done/skipped/planned), competitions (placement, lesson), scoring cards, feedback gesprekken, learnings. Default: since the last completed gesprek, or 90 days.",
+        "Everything that happened to one athlete between two dates, newest first: sessions (VLI, done/skipped/planned, loggedAt = athlete confirmed it in the portal), competitions (placement, lesson), scoring cards, feedback gesprekken, learnings. Default: since the last completed gesprek, or 90 days.",
       inputSchema: z.object({
         athleteId: uuid,
         from: isoDate.optional(),

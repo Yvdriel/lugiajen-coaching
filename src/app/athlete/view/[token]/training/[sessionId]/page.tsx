@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PortalBlocked } from "@/components/display/portal-blocked";
-import { SessionPage } from "@/components/training/session-page";
 import { isPortalBlocked } from "@/features/athletes/consent";
-import { portalTrainingWrite } from "@/features/training/actions";
-import { forPortal, withVli } from "@/features/training/context";
-import { todayIso, weekStartOf } from "@/features/training/vli";
-import { planWeekOf } from "@/features/training/week-view";
 import { getMessages } from "@/i18n/server";
 import { getAthleteByViewToken } from "@/lib/queries/athletes";
-import { getActivePlan, getSessionById, getTimingLookup } from "@/lib/queries/training";
+import { getSessionById } from "@/lib/queries/training";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `${nl.portal.title} — ${nl.athlete.training.title}`, robots: { index: false, follow: false } };
 }
 
+/** Old session links: the session now lives in the day flow of its date. */
 export default async function PortalSessionPage({
   params,
 }: {
@@ -29,23 +25,5 @@ export default async function PortalSessionPage({
   if (isPortalBlocked(a)) return <PortalBlocked />;
   const row = await getSessionById(sessionId);
   if (!row || row.athleteId !== a.id) notFound();
-  const today = todayIso();
-  const [timing, plan] = await Promise.all([
-    getTimingLookup(a.id),
-    getActivePlan(a.id, row.date),
-  ]);
-
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 md:p-8">
-      <SessionPage
-        athleteId={a.id}
-        session={forPortal(withVli(row, timing, today))}
-        planWeek={planWeekOf(plan, weekStartOf(row.date))}
-        today={today}
-        basePath={`/athlete/view/${token}/training`}
-        mode="public"
-        action={portalTrainingWrite.bind(null, token)}
-      />
-    </div>
-  );
+  redirect(`/athlete/view/${token}/training?date=${row.date}&session=${row.id}`);
 }

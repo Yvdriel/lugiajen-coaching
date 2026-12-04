@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PortalBlocked } from "@/components/display/portal-blocked";
+import { DayFlow } from "@/components/training/day-flow";
 import { TrainingPage } from "@/components/training/training-page";
 import { buttonVariants } from "@/components/ui/button";
 import { isPortalBlocked } from "@/features/athletes/consent";
-import { loadTrainingPage } from "@/features/training/page-data";
+import { portalTrainingWrite } from "@/features/training/actions";
+import { loadDayFlow, loadTrainingPage } from "@/features/training/page-data";
 import { getMessages } from "@/i18n/server";
 import { getAthleteByViewToken } from "@/lib/queries/athletes";
 
-// Athlete writes land here (skip, actual reps, notes), so no ISR.
+// Athlete writes land here (log, skip, notes), so no ISR.
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,7 +24,7 @@ export default async function PortalTrainingPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ view?: string; week?: string }>;
+  searchParams: Promise<{ view?: string; week?: string; date?: string; session?: string }>;
 }) {
   const nl = await getMessages();
   const { token } = await params;
@@ -30,6 +32,19 @@ export default async function PortalTrainingPage({
   const a = await getAthleteByViewToken(token);
   if (!a) notFound();
   if (isPortalBlocked(a)) return <PortalBlocked />;
+  // No `view`: the day flow (today, or `?date=`). The week sheet, agenda and
+  // progress stay behind `?view=`.
+  if (q.view === undefined) {
+    const day = await loadDayFlow(a.id, q);
+    return (
+      <DayFlow
+        key={day.grid.weekStart}
+        token={token}
+        data={day}
+        action={portalTrainingWrite.bind(null, token)}
+      />
+    );
+  }
   const data = await loadTrainingPage(a.id, q, "public");
   const basePath = `/athlete/view/${token}/training`;
 

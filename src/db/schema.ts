@@ -588,8 +588,10 @@ export const trainingPlanWeeks = pgTable(
 );
 
 // ── training_sessions (one training, one date, one athlete) ────────────────────
-// Done = date <= today AND skipped_at IS NULL (CONTEXT.md "Session"). No status
-// column on purpose: the coach only logs what did NOT happen.
+// Done = skipped_at IS NULL AND (date <= today OR logged_at IS NOT NULL) (CONTEXT.md
+// "Session"); still derived, the coach only logs what did NOT happen. logged_at is
+// the athlete's explicit confirmation from the portal ("Training afronden"); logged
+// and skipped exclude each other.
 export const trainingSessions = pgTable(
   "training_sessions",
   {
@@ -606,6 +608,7 @@ export const trainingSessions = pgTable(
     coachNotes: text("coach_notes"), // never in the portal (convention 3)
     athleteNotes: text("athlete_notes"), // athlete's own words after training; portal-writable
     skippedAt: timestamp("skipped_at"),
+    loggedAt: timestamp("logged_at"), // athlete confirmed it in the portal
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at")
       .notNull()

@@ -12,6 +12,7 @@ export type TimelineEvent =
       id: string;
       title: string | null;
       status: "done" | "skipped" | "planned";
+      loggedAt: Date | null; // athlete confirmed it in the portal
       volume: number;
       load: number;
       intensity: number | null;
@@ -90,6 +91,7 @@ export function buildTimeline(args: {
         : isSessionDone(s, args.today)
           ? "done"
           : "planned",
+      loggedAt: s.loggedAt,
       volume: v.volume,
       load: v.load,
       intensity: v.intensity,
