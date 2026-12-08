@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { LocaleProvider } from "@/i18n/client";
-import { getLocale } from "@/i18n/server";
+import { getLocale, getMessages } from "@/i18n/server";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -14,14 +14,20 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Lu Gia Jen — Coaching",
-  description: "Karate coaching platform voor Lu Gia Jen",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const nl = await getMessages();
+  return {
+    title: `${nl.app.name}, ${nl.app.tagline}`,
+    description: "Karate coaching platform voor Lu Gia Jen",
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Without `cover` iOS reports every safe-area inset as 0, and the tab bar and
+  // docks pad the home indicator through `env(safe-area-inset-bottom)`.
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({

@@ -1,13 +1,10 @@
-import { AthleteForm } from "@/components/forms/athlete-form";
-import { createAthlete } from "@/features/athletes/actions";
-import { getMessages } from "@/i18n/server";
+import { AthletesScreen } from "@/components/athletes/athletes-screen";
 
-export default async function NewAthletePage() {
-  const nl = await getMessages();
-  return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6 md:p-8">
-      <h1 className="font-heading text-2xl font-semibold">{nl.athlete.new}</h1>
-      <AthleteForm action={createAthlete} submitLabel={nl.athlete.new} />
-    </div>
-  );
+/** The Atleten screen with the "Nieuwe atleet" sheet open (K14 / M14). */
+export default async function NewAthletePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return <AthletesScreen searchParams={await searchParams} createOpen />;
 }

@@ -1,49 +1,36 @@
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
-import { ENTRY_ROUNDS } from "@/features/competitions/schema";
+import { ResultLabel } from "@/components/competition/result-mark";
+import { entryRounds, placeText } from "@/components/competition/view";
 import { getMessages } from "@/i18n/server";
 import type { CompetitionEntry } from "@/lib/queries/competitions";
+import { cn } from "@/lib/utils";
 
 /**
- * Pure presentational pieces of a competition entry (convention 3), shared by the
- * competition detail (`competition-entries`) and the athlete Wedstrijden tab
- * (`athlete-competitions`). No session, no actions, no links.
+ * Presentational pieces of a competition entry, shared by the competition detail
+ * (`competition-entries`). No session, no actions, no links.
  */
 
-function Row({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | number | null;
-}) {
-  if (value === null || value === "") return null;
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <span className="whitespace-pre-wrap text-sm">{value}</span>
-    </div>
-  );
-}
-
+/** The placement line ("3e plaats" in 600, or muted "Geen plaatsing") and the round reached. */
 export async function ResultBadges({ entry }: { entry: CompetitionEntry }) {
   const nl = await getMessages();
-  const c = nl.competition;
+  const ui = nl.competition.ui;
   if (entry.resultPlacement == null && !entry.resultRoundReached) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      {entry.resultPlacement != null ? (
-        <Badge variant="secondary">
-          {c.entry.placement}: {entry.resultPlacement}e
-        </Badge>
-      ) : null}
+    <p className="flex flex-wrap gap-x-2 tabular-nums">
+      <span className={cn(entry.resultPlacement != null ? "font-semibold" : "text-muted-foreground")}>
+        {placeText(ui, entry.resultPlacement)}
+      </span>
       {entry.resultRoundReached ? (
         <span className="text-muted-foreground">{entry.resultRoundReached}</span>
       ) : null}
-    </div>
+    </p>
   );
 }
 
+/**
+ * One `li` per round with a kata: the kata (17/22 on the phone) with the round label
+ * under it, or the label left of the kata from `md`; the result on the right.
+ */
 export async function RoundList({
   entry,
   kataNames,
@@ -53,27 +40,36 @@ export async function RoundList({
 }) {
   const nl = await getMessages();
   const c = nl.competition;
-  const rounds = ENTRY_ROUNDS.map((r) => {
-    const kataId = entry[r.kata];
-    if (!kataId) return null;
-    const result = entry[r.result];
-    return (
-      <li key={r.kata} className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="w-20 shrink-0 text-xs font-medium text-muted-foreground">
-          {c.rounds[r.labelKey]}
+  const rounds = entryRounds(entry, c.rounds, (id) => kataNames.get(id) ?? "?");
+  return rounds.map((r) => (
+    <li
+      key={r.key}
+      className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-1.5 md:min-h-11 md:py-2.5"
+    >
+      <span className="flex min-w-0 flex-col md:flex-row md:items-baseline md:gap-3">
+        <span className="text-[17px] leading-[22px] md:text-[15px] md:leading-5">{r.kata}</span>
+        <span className="text-[13px] leading-[18px] text-muted-foreground tabular-nums md:order-first md:w-16 md:flex-none">
+          {r.label}
         </span>
-        <span>{kataNames.get(kataId) ?? "?"}</span>
-        {result ? (
-          <Badge variant="outline">{c.result[result]}</Badge>
-        ) : null}
-      </li>
-    );
-  }).filter(Boolean);
-
-  if (rounds.length === 0) return null;
-  return <ul className="flex flex-col gap-1">{rounds}</ul>;
+      </span>
+      {r.result ? (
+        <ResultLabel
+          result={r.result}
+          className="flex-none text-[17px] leading-[22px] font-normal md:text-[15px] md:leading-5"
+        >
+          {c.result[r.result]}
+        </ResultLabel>
+      ) : (
+        <span className="flex-none text-muted-foreground">{c.ui.noResult}</span>
+      )}
+    </li>
+  ));
 }
 
+/**
+ * The entry's feedback as label and text pairs (two columns from `md`). Returns
+ * null when there is nothing to show.
+ */
 export async function EntryFeedback({
   entry,
   mode = "coach",
@@ -89,34 +85,34 @@ export async function EntryFeedback({
   const nl = await getMessages();
   const e = nl.competition.entry;
   const showFeedback = mode === "coach" || revealCoachFeedback;
-  // coachNotes is coach-private — never shown in the public portal (convention 3).
-  const showCoachNotes = mode === "coach" && Boolean(entry.coachNotes);
-  const hasAny =
-    (showFeedback &&
-      (entry.feedbackBefore ||
-        entry.feedbackPerformance ||
-        entry.feedbackImprovement ||
-        entry.feedbackLesson)) ||
-    showCoachNotes;
-  if (!hasAny) return null;
+  // coachNotes is coach-private: never shown in the public portal.
+  const items: { label: string; text: string | null }[] = [
+    ...(showFeedback
+      ? [
+          { label: e.feedbackBefore, text: entry.feedbackBefore },
+          { label: e.feedbackPerformance, text: entry.feedbackPerformance },
+          { label: e.feedbackImprovement, text: entry.feedbackImprovement },
+          { label: e.feedbackLesson, text: entry.feedbackLesson },
+        ]
+      : []),
+    ...(mode === "coach" ? [{ label: e.coachNotes, text: entry.coachNotes }] : []),
+  ].filter((it) => it.text != null && it.text.trim() !== "");
+  if (items.length === 0) return null;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {showFeedback ? (
-        <>
-          <Row label={e.feedbackBefore} value={entry.feedbackBefore} />
-          <Row label={e.feedbackPerformance} value={entry.feedbackPerformance} />
-          <Row label={e.feedbackImprovement} value={entry.feedbackImprovement} />
-          <Row label={e.feedbackLesson} value={entry.feedbackLesson} />
-        </>
-      ) : null}
-      {showCoachNotes ? (
-        <Row label={e.coachNotes} value={entry.coachNotes} />
-      ) : null}
-    </div>
+    <dl className="grid gap-3 md:grid-cols-2 md:gap-x-6">
+      {items.map((it) => (
+        <div key={it.label} className="flex min-w-0 flex-col">
+          <dt className="text-[13px] leading-[18px] text-muted-foreground">{it.label}</dt>
+          <dd className="text-[17px] leading-[22px] whitespace-pre-wrap md:text-[15px] md:leading-5">
+            {it.text}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-/** Wraps the per-entry body (result + rounds + feedback) with an optional actions slot. */
+/** Result, rounds and feedback of one entry in a white group, with an optional actions slot. */
 export function EntryBody({
   entry,
   kataNames,
@@ -133,13 +129,11 @@ export function EntryBody({
   return (
     <div className="flex flex-col gap-3">
       <ResultBadges entry={entry} />
-      <RoundList entry={entry} kataNames={kataNames} />
-      <EntryFeedback
-        entry={entry}
-        mode={mode}
-        revealCoachFeedback={revealCoachFeedback}
-      />
-      {actions ? <div className="flex gap-1">{actions}</div> : null}
+      <ul className="-mx-4 divide-y divide-hairline">
+        <RoundList entry={entry} kataNames={kataNames} />
+      </ul>
+      <EntryFeedback entry={entry} mode={mode} revealCoachFeedback={revealCoachFeedback} />
+      {actions ? <div className="flex gap-2">{actions}</div> : null}
     </div>
   );
 }

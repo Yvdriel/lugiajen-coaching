@@ -1,12 +1,23 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import {
+  PortalColumn,
+  PortalNotice,
+  PortalStatus,
+  PublicFrame,
+} from "@/components/display/portal-parts";
 import { ConsentForm } from "@/components/forms/consent-form";
+import { FOCUS } from "@/components/ui/focus";
+import { Group, List } from "@/components/ui/grouped-list";
+import { Chevron } from "@/components/ui/marks";
+import { PageHeader } from "@/components/ui/screen";
 import {
   AVG_AP_URL,
   PRIVACY_POLICY_URL,
 } from "@/features/athletes/consent";
 import { submitConsent } from "@/features/athletes/consent-actions";
 import { getAthleteByConsentToken } from "@/lib/queries/athletes";
+import { cn } from "@/lib/utils";
 import { getMessages } from "@/i18n/server";
 
 // Dynamic + never indexed: the token lives in the URL and the page is one-shot.
@@ -16,24 +27,48 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function Shell({ children }: { children: ReactNode }) {
+/** The public-page frame (no layout on this route): brand line, ground, the column. */
+async function Shell({ children }: { children: ReactNode }) {
+  const nl = await getMessages();
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-6 md:p-8">
-      {children}
-    </main>
+    <PublicFrame brand={nl.app.name} className="flex flex-1 flex-col text-[15px] leading-5">
+      <main>
+        <PortalColumn>{children}</PortalColumn>
+      </main>
+    </PublicFrame>
   );
 }
 
-function Notice({ text }: { text: string }) {
-  return <p className="text-sm text-muted-foreground">{text}</p>;
+/** One explanation row: muted heading over the text (as the answer rows of P5). */
+function InfoRow({ title, body }: { title: string; body: string }) {
+  return (
+    <li className="flex flex-col gap-1 px-4 py-3">
+      <h2 className="text-[13px] leading-[18px] font-normal text-muted-foreground">{title}</h2>
+      <p className="text-[17px] leading-[22px] md:text-[15px] md:leading-5">{body}</p>
+    </li>
+  );
 }
 
-function Block({ title, body }: { title: string; body: string }) {
+/** External link row: the chevron says it navigates (no underline); opens in a new tab. */
+function LinkRow({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <p className="text-sm text-muted-foreground">{body}</p>
-    </div>
+    <li>
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(
+          "flex min-h-[52px] items-center gap-3 py-2 pr-3 pl-4 md:min-h-11 md:py-2.5",
+          FOCUS,
+          "focus-visible:-outline-offset-2",
+        )}
+      >
+        <span className="min-w-0 flex-1 text-[17px] leading-[22px] md:text-[15px] md:leading-5">
+          {children}
+        </span>
+        <Chevron />
+      </a>
+    </li>
   );
 }
 
@@ -50,7 +85,8 @@ export default async function ConsentPage({
   if (!athlete) {
     return (
       <Shell>
-        <Notice text={c.invalid} />
+        <PageHeader title={c.title} />
+        <PortalNotice title={nl.error.notFound}>{c.invalid}</PortalNotice>
       </Shell>
     );
   }
@@ -59,10 +95,8 @@ export default async function ConsentPage({
   if (athlete.parentalConsentAt) {
     return (
       <Shell>
-        <div className="flex flex-col gap-1 rounded-lg border border-emerald-600/40 bg-emerald-600/10 p-5 text-center">
-          <p className="font-heading text-lg font-semibold">{c.submitted}</p>
-          <p className="text-sm text-muted-foreground">{c.submittedHint}</p>
-        </div>
+        <PageHeader title={c.title} />
+        <PortalStatus title={c.submitted}>{c.submittedHint}</PortalStatus>
       </Shell>
     );
   }
@@ -72,58 +106,38 @@ export default async function ConsentPage({
   ) {
     return (
       <Shell>
-        <Notice text={c.expired} />
+        <PageHeader title={c.title} />
+        <PortalNotice title={c.expiredTitle}>{c.expiredHint}</PortalNotice>
       </Shell>
     );
   }
 
   return (
     <Shell>
-      <header className="flex flex-col gap-1">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          {nl.app.name}
-        </p>
-        <h1 className="font-heading text-2xl font-semibold">{c.title}</h1>
-        <p className="text-sm text-muted-foreground">
-          {c.intro} {athlete.firstName} {athlete.lastName}.
-        </p>
-      </header>
+      <PageHeader
+        title={c.title}
+        description={`${c.intro} ${athlete.firstName} ${athlete.lastName}.`}
+      />
 
-      <section className="flex flex-col gap-4">
-        <Block title={c.dataTitle} body={c.data} />
-        <Block title={c.whyTitle} body={c.why} />
-        <Block title={c.whoTitle} body={c.who} />
-        <Block title={c.rightsTitle} body={c.rights} />
-        <div className="flex flex-col gap-1">
-          <h2 className="text-sm font-semibold">{c.linksTitle}</h2>
-          <ul className="list-disc pl-5 text-sm">
-            <li>
-              <a
-                className="underline"
-                href={AVG_AP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {c.apLink}
-              </a>
-            </li>
+      <div className="flex flex-col gap-3.5 md:gap-6">
+        <List>
+          <InfoRow title={c.dataTitle} body={c.data} />
+          <InfoRow title={c.whyTitle} body={c.why} />
+          <InfoRow title={c.whoTitle} body={c.who} />
+          <InfoRow title={c.rightsTitle} body={c.rights} />
+        </List>
+
+        <Group heading={c.linksTitle}>
+          <List>
+            <LinkRow href={AVG_AP_URL}>{c.apLink}</LinkRow>
             {PRIVACY_POLICY_URL !== "#" ? (
-              <li>
-                <a
-                  className="underline"
-                  href={PRIVACY_POLICY_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {c.privacyLink}
-                </a>
-              </li>
+              <LinkRow href={PRIVACY_POLICY_URL}>{c.privacyLink}</LinkRow>
             ) : null}
-          </ul>
-        </div>
-      </section>
+          </List>
+        </Group>
 
-      <ConsentForm action={submitConsent.bind(null, token)} />
+        <ConsentForm action={submitConsent.bind(null, token)} />
+      </div>
     </Shell>
   );
 }

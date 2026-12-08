@@ -1,97 +1,138 @@
 import type { ReactNode } from "react";
-import { BlockLine } from "@/components/training/block-line";
-import { DayHeader } from "@/components/training/day-header";
-import { Badge } from "@/components/ui/badge";
+import {
+  badges,
+  countText,
+  num,
+  type Reader,
+  slotWhen,
+  statusText,
+  title,
+} from "@/components/training/session-view";
+import { Group, List, Row, StatTile, Surface } from "@/components/ui/grouped-list";
+import { DoneBadge } from "@/components/ui/marks";
 import type { SessionWithVli } from "@/features/training/context";
+import { blockGroups, durationMin, sessionStatus } from "@/features/training/day-view";
 import { SPLIT_SIZE } from "@/features/training/vli";
-import { getMessages } from "@/i18n/server";
+import { getLocale, getMessages } from "@/i18n/server";
 import type { BlockRow } from "@/lib/queries/training";
 
 /**
- * One session: dark day header, VLI totals, a card per part with every block in
- * sheet notation. Controls come in as slots so coach and portal bind their own
- * actions. coachNotes only in coach mode (convention 3).
+ * One session in full: heading, status, the numbers, then every block by part.
+ * Controls come in as slots so the page binds its own action. Coach notes on a block
+ * only in coach mode.
  */
 export async function SessionDetail({
   session: s,
   planWeek,
   today,
-  mode,
-  sessionControls,
+  reader,
+  statusControl,
   blockControls,
-  notesForm,
 }: {
   session: SessionWithVli;
   planWeek: { index: number; character: string } | null;
   today: string;
-  mode: "coach" | "public";
-  sessionControls?: ReactNode;
+  reader: Reader;
+  statusControl?: ReactNode;
   blockControls?: (b: BlockRow) => ReactNode;
-  notesForm?: ReactNode;
 }) {
   const nl = await getMessages();
+  const locale = await getLocale();
   const t = nl.athlete.training;
-  const parts = [...new Set(s.blocks.map((b) => b.part))].sort((a, b) => a - b);
+  const status = sessionStatus(s);
+  const count = countText(s, t);
+  const minutes = durationMin(s);
+  const meta = [planWeek ? `${t.planWeek} ${planWeek.index}` : null, badges(s)].filter(Boolean).join(", ");
   const kataNames = new Map<string, string>();
   for (const b of s.blocks) if (b.kataId && b.kataName) kataNames.set(b.kataId, b.kataName);
+  const missing = [
+    ...new Set(s.missingTimings.map((m) => `${kataNames.get(m.kataId) ?? ""} ${m.index}/${SPLIT_SIZE[m.split]}`.trim())),
+  ];
+  const byId = new Map(s.blocks.map((b) => [b.id, b]));
 
   return (
-    <div className="flex flex-col gap-4">
-      <DayHeader date={s.date} sessions={[s]} planWeek={planWeek} today={today} />
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="tabular-nums">
-          <span className="font-semibold">{t.volume}</span> {s.vli.volume} ·{" "}
-          <span className="font-semibold">{t.load}</span> {s.vli.load} ·{" "}
-          <span className="font-semibold">{t.intensity}</span> {s.vli.intensity ?? "—"} ·{" "}
-          <span className="font-semibold">{t.duration}</span>{" "}
-          {s.durationSec == null ? "—" : `${Math.round(s.durationSec / 60)} ${t.min}`}
-        </p>
-        {sessionControls}
+    <>
+      <div className="flex flex-col">
+        <p className="text-muted-foreground">{slotWhen(s.date, today, locale, t)}</p>
+        <h2 className="text-[22px] leading-7 font-bold tracking-[-0.01em]">{title(s, t)}</h2>
+        {meta ? <p className="text-muted-foreground">{meta}</p> : null}
       </div>
 
-      {s.missingTimings.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          {t.missingTimings}{" "}
-          {[...new Set(s.missingTimings.map((m) => `${kataNames.get(m.kataId) ?? m.kataId} ${m.index}/${SPLIT_SIZE[m.split]}`))].join(", ")}
-        </p>
+      <Surface className="min-h-[52px] flex-row items-center justify-between gap-3 py-2">
+        <span className="flex min-w-0 items-center gap-2.5">
+          {status === "logged" ? <DoneBadge size="sm" /> : null}
+          <span className="text-[17px] leading-[22px] font-semibold md:text-[15px] md:leading-5">
+            {statusText(s, today, locale, reader, t)}
+          </span>
+        </span>
+        {statusControl ?? (count ? <span className="flex-none text-muted-foreground tabular-nums">{count}</span> : null)}
+      </Surface>
+
+      <Group heading={status === "logged" ? t.done : t.planned}>
+        <div className="grid grid-cols-2 gap-1.5 md:grid-cols-4">
+          <StatTile tone="surface" value={num(s.vli.volume, locale)} label={t.volume} />
+          <StatTile tone="surface" value={num(s.vli.load, locale)} label={t.load} />
+          <StatTile
+            tone="surface"
+            value={s.vli.intensity == null ? "" : num(s.vli.intensity, locale)}
+            label={t.intensity}
+          />
+          <StatTile
+            tone="surface"
+            value={minutes == null ? "" : `${minutes} ${t.min}`}
+            label={t.duration}
+          />
+        </div>
+        {missing.length > 0 ? (
+          <p className="px-4 pt-2 text-[13px] leading-[18px] text-muted-foreground">
+            {t.missingTimings} {missing.join(", ")}
+          </p>
+        ) : null}
+      </Group>
+
+      {s.notes ? (
+        <Group heading={t.notes}>
+          <Surface className="whitespace-pre-wrap">{s.notes}</Surface>
+        </Group>
       ) : null}
 
-      {s.notes ? <p className="max-w-prose whitespace-pre-wrap text-sm">{s.notes}</p> : null}
-
-      {parts.map((p) => (
-        <section key={p} className="rounded-md bg-card ring-1 ring-foreground/10">
-          <header className="border-b border-border px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            {t.parts[p as keyof typeof t.parts]}
-          </header>
-          <ul className="divide-y divide-border">
-            {s.blocks
-              .filter((b) => b.part === p)
-              .map((b) => (
-                <li key={b.id} className="flex flex-col gap-2 px-4 py-3">
-                  <BlockLine block={b} mode={mode} variant="card" />
-                  {blockControls ? (
-                    <div className="flex flex-wrap items-center gap-3">{blockControls(b)}</div>
+      {blockGroups(s.blocks, t).map((g) => (
+        <Group key={g.part} heading={g.head}>
+          <List>
+            {g.rows.map((r) => {
+              const b = byId.get(r.id);
+              const controls = b && blockControls ? blockControls(b) : null;
+              const coachNote = reader.mode === "coach" ? b?.coachNotes : null;
+              return (
+                <Row
+                  key={r.id}
+                  label={r.name}
+                  secondary={
+                    r.lines.length > 0 ? (
+                      <>
+                        {r.lines.map((line, i) => (
+                          <span key={`${i}-${line}`} className="block">
+                            {line}
+                          </span>
+                        ))}
+                      </>
+                    ) : undefined
+                  }
+                  value={r.value || undefined}
+                  was={r.planNote ?? undefined}
+                >
+                  {coachNote ? (
+                    <span className="text-[13px] leading-[18px] whitespace-pre-wrap text-muted-foreground">
+                      {`${t.coachNotes}: ${coachNote}`}
+                    </span>
                   ) : null}
-                </li>
-              ))}
-          </ul>
-        </section>
+                  {controls ? <div className="flex flex-wrap items-center gap-x-5 gap-y-1">{controls}</div> : null}
+                </Row>
+              );
+            })}
+          </List>
+        </Group>
       ))}
-
-      {mode === "coach" && s.coachNotes ? (
-        <section className="flex flex-col gap-1">
-          <Badge variant="outline">{t.coachNotes}</Badge>
-          <p className="max-w-prose whitespace-pre-wrap text-sm">{s.coachNotes}</p>
-        </section>
-      ) : null}
-
-      {notesForm ?? (s.athleteNotes ? (
-        <section className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold">{t.athleteNotes}</h3>
-          <p className="max-w-prose whitespace-pre-wrap text-sm">{s.athleteNotes}</p>
-        </section>
-      ) : null)}
-    </div>
+    </>
   );
 }

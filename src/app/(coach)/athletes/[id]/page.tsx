@@ -1,36 +1,49 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AddNoteForm } from "@/components/athletes/add-note-form";
-import { RotateLinkButton } from "@/components/athletes/rotate-link-button";
-import { SendConsentButton } from "@/components/athletes/send-consent-button";
+import {
+  ConsentNotice,
+  ProfileCompetitionsGroup,
+  ProfileEmptyGroup,
+  ProfileKataGroups,
+  ProfileLatestMeeting,
+  ProfileLearnings,
+  ProfileNotes,
+  ProfilePhysicalGroup,
+  ProfilePrivacyGroup,
+  shortDate,
+} from "@/components/athletes/profile-overview";
+import { ProfileScrollTo } from "@/components/athletes/profile-scroll-to";
 import { ShareLinkButton } from "@/components/athletes/share-link-button";
 import { AthleteCompetitions } from "@/components/display/athlete-competitions";
-import { AthleteHeader } from "@/components/display/athlete-header";
 import { FeedbackList } from "@/components/display/feedback-list";
 import {
   KataRepertoire,
   type KataRepertoireItem,
 } from "@/components/display/kata-repertoire";
-import { LearningsList } from "@/components/display/learnings-list";
-import { ScoringHistoryPanel } from "@/components/display/scoring-history-panel";
-import { StatsOverview } from "@/components/display/stats-overview";
-import { DeleteLearningButton } from "@/components/training/delete-learning-button";
+import {
+  CompetitionStatsGroup,
+  FocusGroup,
+  GoalsGroup,
+} from "@/components/display/stats-overview";
 import { TrainingSummaryCard } from "@/components/training/training-summary-card";
-import { ClipsTab } from "@/components/clips/clips-tab";
+import { ClipsGroup } from "@/components/clips/clips-tab";
 import { AssignKataForm } from "@/components/kata/assign-kata-form";
 import { AthleteKataEditForm } from "@/components/kata/athlete-kata-edit-form";
-import { RemoveKataButton } from "@/components/kata/remove-kata-button";
-import { buttonVariants } from "@/components/ui/button";
-import {
-  isConsentLinkValid,
-  isPortalBlocked,
-} from "@/features/athletes/consent";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AthleteShell } from "@/components/layout/athlete-shell";
+import { athleteTabFromParam, athleteTabHref } from "@/components/layout/athlete-tabs";
+import { PillLink } from "@/components/ui/actions";
+import { SHEET_ROOM, PanelBox, SidePanel } from "@/components/ui/panel";
+import { Screen, ScreenMain } from "@/components/ui/screen";
+import { recommendedFormType } from "@/features/feedback/form-type";
+import { fill } from "@/features/training/day-view";
 import { getTrainingSummary } from "@/features/training/page-data";
+import { addDays, todayIso, weekStartOf } from "@/features/training/vli";
 import { buildAthleteStats } from "@/lib/athlete-stats";
 import { calculateAge, getCategories } from "@/lib/categories";
 import { getAthleteById, getAthleteNotes } from "@/lib/queries/athletes";
 import { getAthleteClips } from "@/lib/queries/clips";
+import { getAthleteReflections } from "@/lib/queries/competition-reflections";
 import { getAthleteCompetitions } from "@/lib/queries/competitions";
 import {
   getFeedbackActionItems,
@@ -46,10 +59,11 @@ import {
   getScoringHistory,
   getScoringSeriesByKata,
 } from "@/lib/queries/scoring";
-import { listLearnings } from "@/lib/queries/training";
+import { listLearnings, listSessions } from "@/lib/queries/training";
 import { getLocale, getMessages } from "@/i18n/server";
-import { formatDate, formatDateTime } from "@/i18n/format";
 
+// `?tab=` values. Overzicht holds `notes` (its side sheet), Kata holds `scoring`
+// and `clips`, Gesprekken is `feedback`; `training` keeps the summary for old links.
 const TABS = [
   "overview",
   "kata",
@@ -61,6 +75,16 @@ const TABS = [
   "training",
 ] as const;
 type Tab = (typeof TABS)[number];
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const nl = await getMessages();
+  const a = await getAthleteById((await params).id);
+  return { title: a ? `${a.firstName} ${a.lastName}, ${nl.app.name}` : nl.app.name };
+}
 
 export default async function AthletePage({
   params,
@@ -80,7 +104,10 @@ export default async function AthletePage({
   const a = await getAthleteById(id);
   if (!a) notFound();
 
-  const activeTab: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : "overview";
+  const view: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : "overview";
+  const shellTab = athleteTabFromParam(view);
+  const today = todayIso();
+  const weekStart = weekStartOf(today);
 
   const [
     notes,
@@ -94,6 +121,7 @@ export default async function AthletePage({
     clips,
     learnings,
     trainingSummary,
+    weekSessions,
   ] = await Promise.all([
     getAthleteNotes(id),
     getAthleteKata(id),
@@ -106,14 +134,14 @@ export default async function AthletePage({
     getAthleteClips(id),
     listLearnings({ athleteId: id, includeGlobal: true, limit: 200 }),
     getTrainingSummary(id),
+    listSessions(id, weekStart, addDays(weekStart, 6)),
   ]);
   const kataNames = new Map(kataLib.map((k) => [k.id, k.name]));
   // Latest meeting's action items (rows now) feed the focus-points panel.
-  const latestActions = (
-    await getFeedbackActionItems(feedback[0]?.id ?? "")
-  ).map((it) => it.text);
+  const latestActionRows = await getFeedbackActionItems(feedback[0]?.id ?? "");
+  const latestActions = latestActionRows.map((it) => it.text);
 
-  // Overzicht stats — assembled from already-loaded rows (convention 4, no re-query).
+  // Overzicht stats, assembled from already-loaded rows (convention 4, no re-query).
   const stats = buildAthleteStats({
     competitions,
     repertoire,
@@ -126,7 +154,7 @@ export default async function AthletePage({
   const lastDateByKata = new Map(
     latestCards.map((c) => [c.kataId, c.assessmentDate]),
   );
-  // Kata level = latest card's (derived) overall impression; no card → null → "—".
+  // Kata level = latest card's (derived) overall impression; no card → null.
   const profByKata = new Map(
     latestCards.map((c) => [c.kataId, c.overallImpression]),
   );
@@ -141,288 +169,247 @@ export default async function AthletePage({
     ? (repertoire.find((r) => r.id === editKata) ?? null)
     : null;
 
-  // Scorekaarten tab: which kata's history to show.
+  // The Kata screen's selected kata: `?scoreKata=`, else the kata being edited, else the first.
   const repertoireKataIds = repertoire.map((r) => r.kataId);
   const selectedKataId =
     scoreKata && repertoireKataIds.includes(scoreKata)
       ? scoreKata
-      : (repertoireKataIds[0] ?? null);
-  const history = selectedKataId
-    ? await getScoringHistory(id, selectedKataId)
-    : [];
+      : (editItem?.kataId ?? repertoireKataIds[0] ?? null);
+  const history =
+    shellTab === "kata" && selectedKataId
+      ? await getScoringHistory(id, selectedKataId)
+      : [];
 
-  const age = calculateAge(new Date(a.dateOfBirth));
-  const categories = getCategories(new Date(a.dateOfBirth));
-  const t = nl.athlete.tabs;
+  const athlete = {
+    id: a.id,
+    firstName: a.firstName,
+    lastName: a.lastName,
+    beltRank: a.beltRank,
+    isActive: a.isActive,
+    age: calculateAge(new Date(a.dateOfBirth)),
+    categories: getCategories(new Date(a.dateOfBirth)),
+  };
+  const p = nl.athlete.profile;
+  const newCardKata = shellTab === "kata" ? selectedKataId : (repertoireKataIds[0] ?? null);
 
-  return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6 md:p-8">
-      <AthleteHeader
-        firstName={a.firstName}
-        lastName={a.lastName}
-        age={age}
-        categories={categories}
-        beltRank={a.beltRank}
-        isActive={a.isActive}
-        mode="coach"
-        actions={
-          <>
-            <ShareLinkButton token={a.viewToken} />
-            <RotateLinkButton athleteId={a.id} />
-            <Link
-              href={`/athletes/${a.id}/edit`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              {nl.common.edit}
-            </Link>
-          </>
-        }
-      />
-
-      {a.parentalConsentAt ? (
-        <p className="rounded-lg border border-emerald-600/40 bg-emerald-600/10 px-4 py-2 text-sm text-emerald-700 dark:text-emerald-400">
-          {nl.athlete.privacy.consentGivenOn}{" "}
-          {formatDate(a.parentalConsentAt, locale)}
-          {a.parentalConsentName
-            ? ` — ${nl.athlete.privacy.consentBy} ${a.parentalConsentName}`
-            : ""}
-        </p>
-      ) : isPortalBlocked(a) ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-0.5">
-            <p className="text-sm font-medium text-destructive">
-              {nl.athlete.privacy.portalBlocked}
-            </p>
-            {isConsentLinkValid(a) && a.consentTokenExpiresAt ? (
-              <p className="text-xs text-muted-foreground">
-                {nl.athlete.privacy.consentPending}{" "}
-                {formatDate(a.consentTokenExpiresAt, locale)}
-              </p>
-            ) : a.consentToken ? (
-              <p className="text-xs text-muted-foreground">
-                {nl.athlete.privacy.consentExpired}
-              </p>
-            ) : null}
-          </div>
-          <SendConsentButton
-            athleteId={a.id}
-            hasEmail={!!a.contactEmail}
-            resend={a.consentToken != null}
-          />
-        </div>
-      ) : !a.contactEmail ? (
-        <p className="rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground">
-          {nl.athlete.privacy.noContactEmail}
-        </p>
+  const actions = (
+    <>
+      <ShareLinkButton token={a.viewToken} />
+      {newCardKata ? (
+        <PillLink href={`/athletes/${a.id}/kata/${newCardKata}/score`}>
+          {nl.scoring.newCard}
+        </PillLink>
       ) : null}
+      {/* Phone: "Atleet bewerken" is a row of Fysiek profiel, so the pills stay on one line
+          and the tab row sits at the same height on every tab. */}
+      {shellTab === "overview" ? (
+        <PillLink href={`/athletes/${a.id}/edit`} className="max-md:hidden">
+          {nl.common.edit}
+        </PillLink>
+      ) : null}
+    </>
+  );
+  const shell = <AthleteShell athlete={athlete} tab={shellTab} actions={actions} />;
 
-      <Tabs defaultValue={activeTab}>
-        <TabsList>
-          <TabsTrigger value="overview">{t.overview}</TabsTrigger>
-          <TabsTrigger value="kata">{t.kata}</TabsTrigger>
-          <TabsTrigger value="scoring">{t.scoringCards}</TabsTrigger>
-          <TabsTrigger value="feedback">{t.feedback}</TabsTrigger>
-          <TabsTrigger value="competitions">{t.competitions}</TabsTrigger>
-          <TabsTrigger value="training">{t.training}</TabsTrigger>
-          <TabsTrigger value="notes">{t.notes}</TabsTrigger>
-          <TabsTrigger value="clips">{t.clips}</TabsTrigger>
-        </TabsList>
+  if (shellTab === "overview") {
+    const latest = feedback[0] ?? null;
+    const goalCount = Object.values(stats.goals ?? {}).filter(Boolean).length;
+    const actionKata = new Map(latestActionRows.map((r) => [r.text, r.kataName]));
+    const latestMeeting = {
+      athleteId: a.id,
+      feedback: latest,
+      goals: goalCount,
+      actions: latestActionRows.length,
+    };
 
-        <TabsContent value="overview" className="pt-4">
-          <div className="mb-4 flex justify-end">
-            <a
-              href={`/api/athletes/${a.id}/pdf`}
-              target="_blank"
-              rel="noopener"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              {nl.common.pdf}
-            </a>
-          </div>
-          <StatsOverview
-            stats={stats}
-            physical={{
-              heightCm: a.heightCm,
-              weightKg: a.weightKg,
-              physicalNotes: a.physicalNotes,
-            }}
-            mode="coach"
-          />
-          {a.notes ? (
-            <p className="mt-4 text-sm text-muted-foreground">{a.notes}</p>
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="kata" className="pt-4">
-          <div className="flex flex-col gap-6">
-            {editItem ? (
-              <AthleteKataEditForm athleteId={a.id} item={editItem} />
-            ) : null}
-            <KataRepertoire
-              items={kataItems}
-              mode="coach"
-              actions={(item) => (
-                <>
-                  <Link
-                    href={`/athletes/${a.id}/kata/${item.kataId}/score`}
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    {nl.kata.assess}
-                  </Link>
-                  <Link
-                    href={`/athletes/${a.id}?tab=kata&editKata=${item.id}`}
-                    className={buttonVariants({ variant: "ghost", size: "sm" })}
-                  >
-                    {nl.kata.edit}
-                  </Link>
-                  <RemoveKataButton athleteId={a.id} id={item.id} />
-                </>
+    return (
+      <Screen>
+        <ScreenMain>
+          {shell}
+          <ConsentNotice athlete={a} />
+          <div className="flex flex-wrap items-start gap-x-6 gap-y-3.5 md:gap-y-6">
+            <div className="flex min-w-0 flex-[999_1_400px] flex-col gap-3.5 md:gap-6">
+              <TrainingSummaryCard
+                summary={trainingSummary}
+                href={athleteTabHref(a.id, "training")}
+                sessions={weekSessions}
+                today={today}
+              />
+              <ProfileKataGroups
+                athleteId={a.id}
+                items={kataItems}
+                library={kataLib}
+                kataFocus={stats.goals?.kataFocus}
+              />
+              <ProfilePhysicalGroup athlete={a} />
+            </div>
+            <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3.5 md:gap-6">
+              {stats.focusPoints.length > 0 ? (
+                <FocusGroup points={stats.focusPoints} kata={actionKata} />
+              ) : (
+                <ProfileEmptyGroup heading={nl.athlete.overview.focusPoints}>
+                  {nl.athlete.overview.noFocus}
+                </ProfileEmptyGroup>
               )}
-            />
+              {stats.goals ? (
+                <GoalsGroup
+                  goals={stats.goals}
+                  heading={
+                    latest
+                      ? fill(p.goalsFrom, { date: shortDate(latest.meetingDate, locale) })
+                      : undefined
+                  }
+                />
+              ) : (
+                <ProfileEmptyGroup heading={nl.athlete.overview.activeGoals}>
+                  {nl.athlete.overview.noGoals}
+                </ProfileEmptyGroup>
+              )}
+              <ProfileCompetitionsGroup athleteId={a.id} rows={competitions} />
+              {competitions.length > 0 ? <CompetitionStatsGroup stats={stats} /> : null}
+              <ProfilePrivacyGroup athlete={a} />
+              <ProfileLatestMeeting {...latestMeeting} className="lg:hidden" />
+            </div>
+          </div>
+        </ScreenMain>
+
+        <SidePanel
+          label={fill(p.notesAbout, { name: a.firstName })}
+          title={nl.athlete.notes.title}
+          phone="plain"
+        >
+          {/* Phone: one white group, its add row on top (opens the note sheet). */}
+          <div
+            id="notities"
+            className="flex scroll-mt-4 flex-col max-md:overflow-hidden max-md:rounded-[14px] max-md:bg-card md:gap-5"
+          >
+            {a.notes ? (
+              <PanelBox className="flex flex-col max-md:rounded-none max-md:border-t max-md:border-hairline max-md:bg-transparent max-md:px-4 max-md:py-3">
+                <span className="text-[13px] leading-[18px] text-muted-foreground">
+                  {nl.athlete.fields.notes}
+                </span>
+                <span className="whitespace-pre-wrap max-md:text-[17px] max-md:leading-[22px]">
+                  {a.notes}
+                </span>
+              </PanelBox>
+            ) : null}
+            <AddNoteForm athleteId={a.id} />
+            <ProfileNotes notes={notes} />
+          </div>
+          <ProfileLearnings athleteId={a.id} items={learnings} />
+          <ProfileLatestMeeting
+            {...latestMeeting}
+            tone="ground"
+            as="h3"
+            className="mt-auto max-lg:hidden"
+          />
+        </SidePanel>
+        {view === "notes" ? <ProfileScrollTo id="notities" /> : null}
+      </Screen>
+    );
+  }
+
+  if (shellTab === "kata") {
+    const kataOptions = repertoire.map((r) => ({ id: r.kataId, name: r.kataName }));
+    const inRepertoire = new Set(repertoireKataIds);
+    const otherClips = clips.filter((c) => !c.kataId || !inRepertoire.has(c.kataId));
+    const videos = {
+      byKata: Object.fromEntries(
+        repertoire.map((r) => [
+          r.kataId,
+          <ClipsGroup
+            key={r.kataId}
+            athleteId={a.id}
+            clips={clips.filter((c) => c.kataId === r.kataId)}
+            kataOptions={kataOptions}
+            heading={fill(nl.clips.titleOf, { name: r.kataName })}
+            empty={fill(nl.clips.emptyOf, { name: r.kataName })}
+            defaultKataId={r.kataId}
+            upload
+          />,
+        ]),
+      ),
+      rest:
+        otherClips.length > 0 || repertoire.length === 0 ? (
+          <ClipsGroup
+            athleteId={a.id}
+            clips={otherClips}
+            kataOptions={kataOptions}
+            heading={repertoire.length === 0 ? nl.clips.title : nl.clips.other}
+            empty={nl.clips.empty}
+            upload={repertoire.length === 0}
+          />
+        ) : null,
+    };
+
+    return (
+      <>
+        <KataRepertoire
+          items={kataItems}
+          mode="coach"
+          athleteId={a.id}
+          history={history}
+          selectedKataId={selectedKataId}
+          videos={videos}
+          addKata={
             <AssignKataForm
               athleteId={a.id}
               options={unassigned.map((k) => ({ id: k.id, name: k.name }))}
             />
-          </div>
-        </TabsContent>
-
-        <TabsContent value="scoring" className="pt-4">
-          {repertoire.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{nl.kata.empty}</p>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap gap-2">
-                {repertoire.map((r) => (
-                  <Link
-                    key={r.kataId}
-                    href={`/athletes/${a.id}?tab=scoring&scoreKata=${r.kataId}`}
-                    className={buttonVariants({
-                      variant:
-                        r.kataId === selectedKataId ? "default" : "outline",
-                      size: "sm",
-                    })}
-                  >
-                    {r.kataName}
-                  </Link>
-                ))}
-              </div>
-
-              {selectedKataId ? (
-                <div className="flex flex-col gap-6">
-                  <div className="flex gap-2">
-                    <Link
-                      href={`/athletes/${a.id}/kata/${selectedKataId}/score`}
-                      className={buttonVariants({ size: "sm" })}
-                    >
-                      {nl.scoring.newCard}
-                    </Link>
-                    <a
-                      href={`/api/athletes/${a.id}/scoring/${selectedKataId}/pdf`}
-                      target="_blank"
-                      rel="noopener"
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      {nl.common.pdf}
-                    </a>
-                  </div>
-
-                  <ScoringHistoryPanel history={history} />
-                </div>
+          }
+          header={
+            <>
+              {shell}
+              <ConsentNotice athlete={a} />
+              {editItem ? (
+                <AthleteKataEditForm key={editItem.id} athleteId={a.id} item={editItem} />
               ) : null}
-            </div>
-          )}
-        </TabsContent>
+            </>
+          }
+        />
+        {view === "clips" ? <ProfileScrollTo id={["video-phone", "video"]} always /> : null}
+      </>
+    );
+  }
 
-        <TabsContent value="feedback" className="pt-4">
-          <div className="flex flex-col gap-4">
-            <div>
-              <Link
-                href={`/athletes/${a.id}/feedback/new`}
-                className={buttonVariants({ size: "sm" })}
-              >
-                {nl.feedback.new}
-              </Link>
-            </div>
-            <FeedbackList
-              items={feedback}
-              actions={(item) => (
-                <Link
-                  href={`/athletes/${a.id}/feedback/${item.id}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  {nl.feedback.view}
-                </Link>
-              )}
-            />
-          </div>
-        </TabsContent>
-        <TabsContent value="competitions" className="pt-4">
-          <AthleteCompetitions rows={competitions} kataNames={kataNames} />
-        </TabsContent>
+  if (view === "competitions") {
+    return (
+      <AthleteCompetitions
+        rows={competitions}
+        kataNames={kataNames}
+        reflections={await getAthleteReflections(id)}
+        header={
+          <>
+            {shell}
+            <ConsentNotice athlete={a} />
+          </>
+        }
+      />
+    );
+  }
 
-        <TabsContent value="clips" className="pt-4">
-          <ClipsTab
-            athleteId={a.id}
-            clips={clips}
-            kataOptions={repertoire.map((r) => ({
-              id: r.kataId,
-              name: r.kataName,
-            }))}
+  return (
+    <Screen>
+      <ScreenMain className={SHEET_ROOM}>
+        {shell}
+        <ConsentNotice athlete={a} />
+
+        {view === "feedback" ? (
+          <FeedbackList
+            items={feedback}
+            next={{ athleteId: a.id, formType: recommendedFormType(athlete.age) }}
           />
-        </TabsContent>
+        ) : null}
 
-        <TabsContent value="training" className="pt-4">
+        {view === "training" ? (
           <TrainingSummaryCard
             summary={trainingSummary}
-            href={`/athletes/${a.id}/training`}
+            href={athleteTabHref(a.id, "training")}
+            sessions={weekSessions}
+            today={today}
           />
-        </TabsContent>
-
-        <TabsContent value="notes" className="pt-4">
-          <div className="flex flex-col gap-4">
-            <section className="flex flex-col gap-2">
-              <h2 className="font-heading text-base font-semibold">
-                {nl.athlete.learnings.title}
-              </h2>
-              <LearningsList
-                items={learnings}
-                actions={(l) => (
-                  <DeleteLearningButton athleteId={a.id} id={l.id} />
-                )}
-              />
-            </section>
-            <h2 className="font-heading text-base font-semibold">
-              {nl.athlete.notes.title}
-            </h2>
-            <AddNoteForm athleteId={a.id} />
-            {notes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {nl.athlete.notes.empty}
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {notes.map((n) => (
-                  <li
-                    key={n.id}
-                    className="rounded-md border border-border p-3 text-sm"
-                  >
-                    <p className="whitespace-pre-wrap">{n.body}</p>
-                    <time className="mt-1 block text-xs text-muted-foreground">
-                      {formatDateTime(n.createdAt, locale)}
-                    </time>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </TabsContent>
-      </Tabs>
-    </div>
+        ) : null}
+      </ScreenMain>
+    </Screen>
   );
 }

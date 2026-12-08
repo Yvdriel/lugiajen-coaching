@@ -3,24 +3,24 @@
 import { Line, LineChart, YAxis } from "recharts";
 
 /**
- * Tiny axis-less sparkline (convention 3 — pure, props only). Fixed size so it
- * SSRs and stays cheap in table rows. Monochrome via `currentColor`. Y domain is
- * pinned 0–100 so sparklines are comparable across kata.
+ * Tiny axis-less sparkline (pure, props only). Fixed size so it SSRs and stays cheap
+ * in rows. Ink via `currentColor`. The Y domain is pinned 0 to 100 so sparklines are
+ * comparable across criteria and kata. Fewer than two values draw nothing.
  */
 export type TrendSparklineProps = {
   values: number[]; // oldest → newest
   width?: number;
   height?: number;
+  className?: string;
 };
 
 export function TrendSparkline({
   values,
   width = 96,
   height = 32,
+  className = "text-foreground",
 }: TrendSparklineProps) {
-  if (values.length < 2) {
-    return <span className="text-xs text-muted-foreground">—</span>;
-  }
+  if (values.length < 2) return null;
   const data = values.map((v, i) => ({ i, v }));
   return (
     <LineChart
@@ -28,7 +28,8 @@ export function TrendSparkline({
       height={height}
       data={data}
       margin={{ top: 4, right: 2, bottom: 4, left: 2 }}
-      className="text-foreground"
+      className={className}
+      aria-hidden
     >
       <YAxis hide domain={[0, 100]} />
       <Line

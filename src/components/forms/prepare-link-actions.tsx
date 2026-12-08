@@ -1,16 +1,35 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Button } from "@/components/ui/button";
+import {
+  DestructiveButton,
+  PillButton,
+  PrimaryButton,
+  TextButton,
+} from "@/components/ui/actions";
 import {
   deleteFeedbackDraft,
   type FeedbackFormState,
   sendPrepareEmail,
 } from "@/features/feedback/actions";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
-/** Copy the public prepare link (athlete fills their part). */
-export function PrepareLinkButton({ token }: { token: string }) {
+type Variant = "primary" | "pill" | "text";
+
+/**
+ * Copy the public prepare link (athlete fills their part). `variant`: the white pill
+ * (default), an underlined text button, or the screen's black button.
+ */
+export function PrepareLinkButton({
+  token,
+  variant = "pill",
+  className,
+}: {
+  token: string;
+  variant?: Variant;
+  className?: string;
+}) {
   const f = useMessages().feedback;
   const [copied, setCopied] = useState(false);
 
@@ -25,27 +44,49 @@ export function PrepareLinkButton({ token }: { token: string }) {
     }
   }
 
+  const label = copied ? f.prepareLinkCopied : f.sharePrepareLink;
+  const live = <span aria-live="polite">{label}</span>;
+  if (variant === "primary") {
+    return (
+      <PrimaryButton type="button" onClick={copy} className={className}>
+        {live}
+      </PrimaryButton>
+    );
+  }
+  if (variant === "text") {
+    return (
+      <TextButton onClick={copy} className={className}>
+        {live}
+      </TextButton>
+    );
+  }
   return (
-    <Button variant="outline" size="sm" onClick={copy}>
-      {copied ? f.prepareLinkCopied : f.sharePrepareLink}
-    </Button>
+    <PillButton onClick={copy} className={className}>
+      {live}
+    </PillButton>
   );
 }
 
 /**
  * Email the prepare link to the athlete's contact (send + resend). When `disabledReason`
  * is set (no contact email / consent missing), shows that note instead of the button.
+ * The form lays out as its children (`display: contents`), so inside a `Dock` the
+ * result line and the button take their places in the dock's row.
  */
 export function SendPrepareLinkButton({
   athleteId,
   feedbackId,
   alreadySent,
   disabledReason,
+  variant = "pill",
+  className,
 }: {
   athleteId: string;
   feedbackId: string;
   alreadySent: boolean;
   disabledReason?: string;
+  variant?: Variant;
+  className?: string;
 }) {
   const nl = useMessages();
   const [state, formAction, pending] = useActionState<
@@ -54,30 +95,48 @@ export function SendPrepareLinkButton({
   >(sendPrepareEmail, { ok: false });
 
   if (disabledReason) {
-    return <p className="text-sm text-muted-foreground">{disabledReason}</p>;
+    return (
+      <p className={cn("text-muted-foreground max-md:text-center", className)}>
+        {disabledReason}
+      </p>
+    );
   }
 
+  const label = pending
+    ? nl.common.loading
+    : alreadySent
+      ? nl.feedback.resendLink
+      : nl.feedback.sendLink;
+
   return (
-    <div className="flex flex-col gap-1">
-      <form action={formAction}>
-        <input type="hidden" name="athleteId" value={athleteId} />
-        <input type="hidden" name="id" value={feedbackId} />
-        <Button type="submit" variant="outline" size="sm" disabled={pending}>
-          {pending
-            ? nl.common.loading
-            : alreadySent
-              ? nl.feedback.resendLink
-              : nl.feedback.sendLink}
-        </Button>
-      </form>
+    <form action={formAction} className="contents">
+      <input type="hidden" name="athleteId" value={athleteId} />
+      <input type="hidden" name="id" value={feedbackId} />
       {state.message ? (
         <p
-          className={`text-sm ${state.ok ? "text-muted-foreground" : "text-destructive"}`}
+          role="status"
+          className={cn(
+            "text-[15px] leading-5 max-md:text-center",
+            state.ok ? "text-muted-foreground" : "text-destructive",
+          )}
         >
           {state.message}
         </p>
       ) : null}
-    </div>
+      {variant === "primary" ? (
+        <PrimaryButton disabled={pending} className={className}>
+          {label}
+        </PrimaryButton>
+      ) : variant === "text" ? (
+        <TextButton type="submit" disabled={pending} className={className}>
+          {label}
+        </TextButton>
+      ) : (
+        <PillButton type="submit" disabled={pending} className={className}>
+          {label}
+        </PillButton>
+      )}
+    </form>
   );
 }
 
@@ -85,9 +144,11 @@ export function SendPrepareLinkButton({
 export function DeleteDraftButton({
   athleteId,
   feedbackId,
+  className,
 }: {
   athleteId: string;
   feedbackId: string;
+  className?: string;
 }) {
   const f = useMessages().feedback;
   const [, formAction, pending] = useActionState<FeedbackFormState, FormData>(
@@ -97,21 +158,16 @@ export function DeleteDraftButton({
   return (
     <form
       action={formAction}
+      className={className}
       onSubmit={(e) => {
         if (!window.confirm(f.confirmDeleteDraft)) e.preventDefault();
       }}
     >
       <input type="hidden" name="athleteId" value={athleteId} />
       <input type="hidden" name="id" value={feedbackId} />
-      <Button
-        type="submit"
-        variant="ghost"
-        size="sm"
-        disabled={pending}
-        className="text-destructive"
-      >
+      <DestructiveButton type="submit" disabled={pending}>
         {f.deleteDraft}
-      </Button>
+      </DestructiveButton>
     </form>
   );
 }

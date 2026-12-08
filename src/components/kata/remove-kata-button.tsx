@@ -1,19 +1,23 @@
 "use client";
 
 import { useActionState } from "react";
-import { Button } from "@/components/ui/button";
+import { DestructiveButton } from "@/components/ui/actions";
 import {
   type AthleteKataFormState,
   removeAthleteKata,
 } from "@/features/kata/actions";
 import { useMessages } from "@/i18n/client";
 
+/** Red text button that removes a kata from the repertoire after a confirm. */
 export function RemoveKataButton({
   athleteId,
   id,
+  label,
 }: {
   athleteId: string;
   id: string;
+  /** Button text; defaults to "Verwijderen". */
+  label?: string;
 }) {
   const nl = useMessages();
   const [, formAction, pending] = useActionState<AthleteKataFormState, FormData>(
@@ -30,9 +34,9 @@ export function RemoveKataButton({
     >
       <input type="hidden" name="athleteId" value={athleteId} />
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="ghost" size="sm" disabled={pending}>
-        {nl.kata.remove}
-      </Button>
+      <DestructiveButton type="submit" disabled={pending}>
+        {label ?? nl.kata.remove}
+      </DestructiveButton>
     </form>
   );
 }

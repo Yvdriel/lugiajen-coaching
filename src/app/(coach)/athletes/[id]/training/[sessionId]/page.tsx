@@ -1,11 +1,24 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SessionPage } from "@/components/training/session-page";
+import { shellAthlete } from "@/components/training/shell-athlete";
 import { trainingWrite } from "@/features/training/actions";
 import { withVli } from "@/features/training/context";
 import { todayIso, weekStartOf } from "@/features/training/vli";
 import { planWeekOf } from "@/features/training/week-view";
+import { getMessages } from "@/i18n/server";
 import { getAthleteById } from "@/lib/queries/athletes";
-import { getActivePlan, getSessionById, getTimingLookup } from "@/lib/queries/training";
+import {
+  getActivePlan,
+  getSessionById,
+  getTimingLookup,
+} from "@/lib/queries/training";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const nl = await getMessages();
+  const a = await getAthleteById((await params).id);
+  return { title: a ? `${a.firstName} ${a.lastName}, ${nl.athlete.training.title}` : nl.athlete.training.title };
+}
 
 export default async function CoachSessionPage({
   params,
@@ -24,16 +37,14 @@ export default async function CoachSessionPage({
   ]);
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 md:p-8">
-      <SessionPage
-        athleteId={a.id}
-        session={withVli(row, timing, today)}
-        planWeek={planWeekOf(plan, weekStartOf(row.date))}
-        today={today}
-        basePath={`/athletes/${a.id}/training`}
-        mode="coach"
-        action={trainingWrite}
-      />
-    </div>
+    <SessionPage
+      athlete={shellAthlete(a)}
+      session={withVli(row, timing, today)}
+      planWeek={planWeekOf(plan, weekStartOf(row.date))}
+      today={today}
+      basePath={`/athletes/${a.id}/training`}
+      mode="coach"
+      action={trainingWrite}
+    />
   );
 }

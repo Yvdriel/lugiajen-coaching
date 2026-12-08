@@ -1,14 +1,8 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { AddAthletesForm } from "@/components/competition/add-athletes-form";
-import { RemoveCompetitionButton } from "@/components/competition/remove-competition-button";
-import { RemoveEntryButton } from "@/components/competition/remove-entry-button";
+import { CompetitionScreen, type SelectedEntry } from "@/components/competition/competition-screen";
 import { CompetitionEntries } from "@/components/display/competition-entries";
-import { CompetitionEntryForm } from "@/components/forms/competition-entry-form";
-import { CompetitionForm } from "@/components/forms/competition-form";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { updateCompetition } from "@/features/competitions/actions";
+import { ENTRY_ROUNDS } from "@/features/competitions/schema";
 import { entryToValues } from "@/features/competitions/values";
 import {
   getAthletesNotInCompetition,
@@ -19,6 +13,16 @@ import { getAthleteKata, getKataLibrary } from "@/lib/queries/kata";
 import { getCategories } from "@/lib/categories";
 import { getLocale, getMessages } from "@/i18n/server";
 import { formatDate } from "@/i18n/format";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const nl = await getMessages();
+  const comp = await getCompetitionById((await params).id);
+  return { title: `${comp?.name ?? nl.competition.title}, ${nl.app.name}` };
+}
 
 export default async function CompetitionDetailPage({
   params,
@@ -42,112 +46,81 @@ export default async function CompetitionDetailPage({
   const kataNames = new Map(kataLib.map((k) => [k.id, k.name]));
 
   const editing = edit === "1";
-  const editEntryRow = entry
-    ? entries.find((e) => e.entry.id === entry) ?? null
-    : null;
+  const picked = entry ? (entries.find((e) => e.entry.id === entry) ?? null) : null;
+  // Desktop always shows an entry in the side sheet: the picked one, else the first.
+  const selectedRow = picked ?? entries[0] ?? null;
 
-  // Kata options for the entry editor: that athlete's competition repertoire
-  // (fallback to full repertoire) so the per-round selects are never empty.
-  let kataOptions: { kataId: string; kataName: string }[] = [];
-  if (editEntryRow) {
-    const rep = await getAthleteKata(editEntryRow.entry.athleteId);
+  let selected: SelectedEntry | null = null;
+  if (selectedRow) {
+    // Kata options for the entry form: that athlete's competition repertoire
+    // (fallback to full repertoire) so the per-round selects are never empty.
+    const rep = await getAthleteKata(selectedRow.entry.athleteId);
     const compRep = rep.filter((r) => r.isCompetitionKata);
-    kataOptions = (compRep.length > 0 ? compRep : rep).map((r) => ({
+    const options = (compRep.length > 0 ? compRep : rep).map((r) => ({
       kataId: r.kataId,
       kataName: r.kataName,
     }));
+    // A saved round kata outside that list stays selectable, or saving would clear it.
+    for (const r of ENTRY_ROUNDS) {
+      const kataId = selectedRow.entry[r.kata];
+      if (kataId && !options.some((o) => o.kataId === kataId)) {
+        options.push({ kataId, kataName: kataNames.get(kataId) ?? kataId });
+      }
+    }
+    selected = {
+      entryId: selectedRow.entry.id,
+      athleteId: selectedRow.entry.athleteId,
+      athleteName: `${selectedRow.athleteFirstName} ${selectedRow.athleteLastName}`,
+      athleteFirstName: selectedRow.athleteFirstName,
+      category: selectedRow.entry.category,
+      defaultValues: entryToValues(selectedRow.entry),
+      kataOptions: options,
+      categories: getCategories(new Date(selectedRow.athleteDateOfBirth)),
+      explicit: picked != null,
+    };
   }
 
   const c = nl.competition;
+  const longDate = formatDate(comp.date, locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const caption = [
+    longDate.charAt(0).toUpperCase() + longDate.slice(1),
+    comp.location,
+    c.types[comp.competitionType].toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6 md:p-8">
-      <div className="flex flex-col gap-2">
-        <Link
-          href="/competitions"
-          className={`${buttonVariants({ variant: "ghost", size: "sm" })} w-fit px-0`}
-        >
-          ← {c.title}
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-heading text-2xl font-semibold">{comp.name}</h1>
-            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <Badge variant="outline">{c.types[comp.competitionType]}</Badge>
-              <span>{formatDate(comp.date, locale)}</span>
-              {comp.location ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>{comp.location}</span>
-                </>
-              ) : null}
-            </div>
-          </div>
-          {!editing ? (
-            <div className="flex gap-1">
-              <Link
-                href={`/competitions/${comp.id}?edit=1`}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                {nl.common.edit}
-              </Link>
-              <RemoveCompetitionButton id={comp.id} />
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {editing ? (
-        <CompetitionForm
-          action={updateCompetition}
-          competitionId={comp.id}
-          submitLabel={nl.common.save}
-          cancelHref={`/competitions/${comp.id}`}
-          defaultValues={{
-            name: comp.name,
-            date: comp.date,
-            competitionType: comp.competitionType,
-            location: comp.location ?? "",
-            notes: comp.notes ?? "",
-          }}
-        />
-      ) : editEntryRow ? (
-        <CompetitionEntryForm
-          competitionId={comp.id}
-          athleteId={editEntryRow.entry.athleteId}
-          entryId={editEntryRow.entry.id}
-          athleteName={`${editEntryRow.athleteFirstName} ${editEntryRow.athleteLastName}`}
-          defaultValues={entryToValues(editEntryRow.entry)}
-          kataOptions={kataOptions}
-          categories={getCategories(new Date(editEntryRow.athleteDateOfBirth))}
-        />
-      ) : (
-        <div className="flex flex-col gap-6">
-          <section className="flex flex-col gap-3">
-            <h2 className="font-heading text-lg font-medium">{c.entries}</h2>
-            <CompetitionEntries
-              entries={entries}
-              kataNames={kataNames}
-              actions={(row) => (
-                <>
-                  <Link
-                    href={`/competitions/${comp.id}?entry=${row.entry.id}`}
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  >
-                    {nl.common.edit}
-                  </Link>
-                  <RemoveEntryButton
-                    id={row.entry.id}
-                    competitionId={comp.id}
-                    athleteId={row.entry.athleteId}
-                  />
-                </>
-              )}
-            />
-          </section>
-          <AddAthletesForm competitionId={comp.id} athletes={notInComp} />
-        </div>
-      )}
-    </div>
+    <CompetitionScreen
+      competition={{
+        id: comp.id,
+        name: comp.name,
+        date: comp.date,
+        competitionType: comp.competitionType,
+        location: comp.location ?? "",
+        notes: comp.notes ?? "",
+      }}
+      caption={caption}
+      dateLabel={formatDate(comp.date, locale, {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })}
+      editing={editing}
+      addAthletes={notInComp}
+      selected={selected}
+    >
+      <CompetitionEntries
+        entries={entries}
+        kataNames={kataNames}
+        competitionId={comp.id}
+        selectedId={selected?.entryId ?? null}
+      />
+    </CompetitionScreen>
   );
 }

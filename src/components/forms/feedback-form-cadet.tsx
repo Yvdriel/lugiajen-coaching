@@ -1,13 +1,13 @@
 "use client";
 
-import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n/client";
 import {
   CoachSection,
-  Field,
+  FeedbackColumns,
   FeedbackFormShell,
+  GoalField,
+  GoalsGroup,
   type KataTemplateProps,
-  Section,
   SideASection,
 } from "./feedback-fields";
 
@@ -19,9 +19,21 @@ export function FeedbackFormCadet({
   const nl = useMessages();
   const f = nl.feedback;
   return (
-    <FeedbackFormShell formType="CADET" repertoire={repertoire} {...props}>
+    <FeedbackFormShell
+      formType="CADET"
+      repertoire={repertoire}
+      {...props}
+      agreements={(register) => (
+        <GoalsGroup>
+          <GoalField label={f.fields.goalMainProcess} name="goalMain" register={register} />
+          <GoalField label={f.fields.goalPerformance} name="goalPerformance" register={register} />
+          <GoalField label={f.fields.goalOutcome} name="goalOutcome" register={register} />
+          <GoalField label={f.fields.kataFocus} name="kataFocus" register={register} />
+        </GoalsGroup>
+      )}
+    >
       {(register, errors) => (
-        <>
+        <FeedbackColumns>
           <SideASection
             formType="CADET"
             register={register}
@@ -29,24 +41,8 @@ export function FeedbackFormCadet({
             repertoire={repertoire}
             lock={lockSideA}
           />
-
           <CoachSection register={register} />
-
-          <Section title={f.goals}>
-            <Field label={f.fields.goalMainProcess}>
-              <Input {...register("goalMain")} />
-            </Field>
-            <Field label={f.fields.goalPerformance}>
-              <Input {...register("goalPerformance")} />
-            </Field>
-            <Field label={f.fields.goalOutcome}>
-              <Input {...register("goalOutcome")} />
-            </Field>
-            <Field label={f.fields.kataFocus}>
-              <Input {...register("kataFocus")} />
-            </Field>
-          </Section>
-        </>
+        </FeedbackColumns>
       )}
     </FeedbackFormShell>
   );

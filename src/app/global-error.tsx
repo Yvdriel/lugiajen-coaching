@@ -30,17 +30,26 @@ export default function GlobalError({
   const nl = messages[locale];
 
   return (
-    <html lang={locale}>
-      <body className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
-        <h1 className="text-2xl font-semibold">{nl.error.title}</h1>
-        <p className="max-w-sm text-sm text-gray-500">{nl.error.body}</p>
-        <button
-          type="button"
-          onClick={reset}
-          className="rounded-md border border-gray-300 px-4 py-2 text-sm"
-        >
-          {nl.error.retry}
-        </button>
+    <html lang={locale} className="h-full antialiased">
+      <body className="flex min-h-full flex-col items-center justify-center bg-ground px-4 py-10 text-center font-[system-ui,-apple-system,'Segoe_UI',Roboto,sans-serif] text-[15px] leading-5 text-foreground md:px-12">
+        <div className="flex w-full max-w-sm flex-col items-center gap-6">
+          <div className="flex flex-col gap-1.5">
+            <p className="text-[17px] leading-[22px] font-bold tracking-[-0.01em]">
+              {nl.app.name}
+            </p>
+            <h1 className="text-[34px] leading-[41px] font-bold tracking-[-0.02em]">
+              {nl.error.title}
+            </h1>
+            <p className="text-muted-foreground">{nl.error.body}</p>
+          </div>
+          <button
+            type="button"
+            onClick={reset}
+            className="inline-flex h-14 w-full items-center justify-center rounded-2xl bg-primary px-4 text-[17px] font-semibold text-primary-foreground outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-foreground md:h-9 md:w-auto md:rounded-full md:px-[18px] md:text-[15px]"
+          >
+            {nl.error.retry}
+          </button>
+        </div>
       </body>
     </html>
   );

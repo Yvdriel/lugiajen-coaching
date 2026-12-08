@@ -1,74 +1,105 @@
-import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { entriesCount, resultLines } from "@/components/competition/view";
+import { Group, List, ListNote, Row } from "@/components/ui/grouped-list";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
 import type { CompetitionListItem } from "@/lib/queries/competitions";
+import { cn } from "@/lib/utils";
 
 /**
- * Pure presentational competition list (convention 3). Row affordances (open / edit)
- * are injected by the parent via `actions`; this component imports no server actions.
+ * The competitions as two groups, Komend (soonest first) and Geweest (newest
+ * first). Each row links to the competition. Server-rendered, no actions.
  */
 export type CompetitionListProps = {
   items: CompetitionListItem[];
-  actions?: (item: CompetitionListItem) => ReactNode;
+  /** `YYYY-MM-DD`; a competition on this day counts as upcoming. */
+  today: string;
 };
 
-export async function CompetitionList({
-  items,
-  actions,
-}: CompetitionListProps) {
+export async function CompetitionList({ items, today }: CompetitionListProps) {
   const nl = await getMessages();
   const locale = await getLocale();
-  if (items.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">{nl.competition.empty}</p>
-    );
-  }
   const c = nl.competition;
-  const showActions = Boolean(actions);
+  const ui = c.ui;
+
+  const upcoming = items
+    .filter((it) => it.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const past = items
+    .filter((it) => it.date < today)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const row = (it: CompetitionListItem) => {
+    // Past rows show the results (the board's "3e, U21"); upcoming ones the entry count.
+    const lines = it.date < today ? resultLines(ui, it.placements) : null;
+    const value = lines ? (
+      <span className="flex flex-col items-end">
+        <span>{lines[0]}</span>
+        {lines[1] ? (
+          <span className="text-[13px] leading-[18px] font-normal text-muted-foreground">
+            {lines[1]}
+          </span>
+        ) : null}
+      </span>
+    ) : (
+      entriesCount(ui, it.entryCount)
+    );
+    return (
+      <Row
+        key={it.id}
+        href={`/competitions/${it.id}`}
+        label={it.name}
+        secondary={[
+          formatDate(it.date, locale, { day: "numeric", month: "long", year: "numeric" }),
+          it.location,
+          c.types[it.competitionType].toLowerCase(),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        value={<span className="max-md:hidden">{value}</span>}
+        valueTone={lines ? "strong" : "muted"}
+      >
+        <span
+          className={cn(
+            "-mt-1 flex flex-col text-[15px] leading-5 tabular-nums md:hidden",
+            lines ? "font-semibold" : "text-muted-foreground",
+          )}
+        >
+          {lines ? (
+            <>
+              <span>{lines[0]}</span>
+              {lines[1] ? (
+                <span className="text-[13px] leading-[18px] font-normal text-muted-foreground">
+                  {lines[1]}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            entriesCount(ui, it.entryCount)
+          )}
+        </span>
+      </Row>
+    );
+  };
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{c.fields.name}</TableHead>
-          <TableHead>{c.fields.date}</TableHead>
-          <TableHead>{c.fields.type}</TableHead>
-          <TableHead>{c.fields.location}</TableHead>
-          <TableHead className="text-right">{c.entryCount}</TableHead>
-          {showActions ? <TableHead className="text-right" /> : null}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((it) => (
-          <TableRow key={it.id}>
-            <TableCell className="font-medium">{it.name}</TableCell>
-            <TableCell>{formatDate(it.date, locale)}</TableCell>
-            <TableCell>
-              <Badge variant="outline">{c.types[it.competitionType]}</Badge>
-            </TableCell>
-            <TableCell className="text-muted-foreground">
-              {it.location ?? "—"}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {it.entryCount}
-            </TableCell>
-            {showActions ? (
-              <TableCell className="text-right">
-                <div className="flex justify-end gap-1">{actions?.(it)}</div>
-              </TableCell>
-            ) : null}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <>
+      <Group heading={ui.upcoming} id="competitions-upcoming">
+        <List>
+          {upcoming.length === 0 ? (
+            <ListNote>
+              <span className="max-md:hidden">{ui.noUpcoming}</span>
+              <span className="md:hidden">{ui.noUpcomingPhone}</span>
+            </ListNote>
+          ) : (
+            upcoming.map(row)
+          )}
+        </List>
+      </Group>
+      <Group heading={ui.past} id="competitions-past">
+        <List>
+          {past.length === 0 ? <ListNote>{ui.noPast}</ListNote> : past.map(row)}
+        </List>
+      </Group>
+    </>
   );
 }

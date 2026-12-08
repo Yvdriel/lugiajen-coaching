@@ -1,3 +1,4 @@
+import { Group } from "@/components/ui/grouped-list";
 import { signedIframeUrl } from "@/features/clips/lib/playback";
 import { getAthleteClips } from "@/lib/queries/clips";
 import { getFeedbackClips } from "@/lib/queries/feedback";
@@ -54,16 +55,17 @@ export async function FeedbackReelSection({
   }
 
   return (
-    <section className="flex flex-col gap-4 border-t border-border pt-6">
-      <h2 className="text-sm font-semibold">{nl.feedback.reel.title}</h2>
-      {playerClips.length > 0 ? <ReelPlayer clips={playerClips} /> : null}
-      {editable ? (
-        <FeedbackReelEditor
-          feedbackId={feedbackId}
-          reel={reel}
-          available={available}
-        />
-      ) : null}
-    </section>
+    <Group heading={nl.feedback.reel.title}>
+      <div className="flex flex-col gap-3.5 md:gap-4">
+        {playerClips.length > 0 ? <ReelPlayer clips={playerClips} /> : null}
+        {editable ? (
+          <FeedbackReelEditor
+            feedbackId={feedbackId}
+            reel={reel}
+            available={available}
+          />
+        ) : null}
+      </div>
+    </Group>
   );
 }

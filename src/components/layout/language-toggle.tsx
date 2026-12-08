@@ -2,14 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { FOCUS } from "@/components/ui/focus";
 import { setLocale } from "@/i18n/actions";
-import { useLocale } from "@/i18n/client";
+import { useLocale, useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import { type Locale, LOCALES } from "@/messages";
 
-/** Top-left language switch. Persists via cookie (server action), then refreshes. */
+/** Small segmented NL / EN switch. Persists via cookie (server action), then refreshes. */
 export function LanguageToggle({ className }: { className?: string }) {
   const locale = useLocale();
+  const nl = useMessages();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -24,11 +26,8 @@ export function LanguageToggle({ className }: { className?: string }) {
   return (
     <div
       role="group"
-      aria-label="Language"
-      className={cn(
-        "inline-flex items-center gap-0.5 rounded-md border border-border p-0.5 text-xs",
-        className,
-      )}
+      aria-label={nl.nav.language}
+      className={cn("inline-flex items-center gap-0.5 rounded-[11px] bg-track p-[3px]", className)}
     >
       {LOCALES.map((l) => (
         <button
@@ -38,10 +37,9 @@ export function LanguageToggle({ className }: { className?: string }) {
           disabled={pending}
           aria-pressed={l === locale}
           className={cn(
-            "rounded px-1.5 py-0.5 font-medium uppercase transition-colors",
-            l === locale
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground",
+            "h-11 min-w-11 rounded-lg px-2.5 text-[15px] leading-5 uppercase disabled:opacity-50 md:h-7 md:min-w-0 md:text-[13px] md:leading-[18px]",
+            l === locale && "bg-card font-semibold",
+            FOCUS,
           )}
         >
           {l}

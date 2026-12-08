@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { DestructiveButton, PrimaryButton, TextButton } from "@/components/ui/actions";
+import { ErrorLine, FieldInput, FieldTextarea, StatusLine } from "@/components/ui/form-rows";
 import type { TrainingFormState } from "@/features/training/actions";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 export type TrainingAction = (
   prev: TrainingFormState,
@@ -24,29 +24,42 @@ function Hidden({ athleteId, kind, id }: { athleteId: string; kind: string; id: 
   );
 }
 
+/** Skip (red text) or undo a skip (underlined text) for a session or a block. */
 export function SkipToggle({
   action,
   athleteId,
   kind,
   id,
   skipped,
+  label,
+  className,
 }: {
   action: TrainingAction;
   athleteId: string;
   kind: "session" | "block";
   id: string;
   skipped: boolean;
+  /** Replaces the default "Overslaan" / "Toch gedaan". */
+  label?: string;
+  className?: string;
 }) {
   const t = useMessages().athlete.training;
   const [state, formAction, pending] = useActionState(action, INIT);
+  const text = label ?? (skipped ? t.unskip : t.skip);
   return (
-    <form action={formAction} className="print-hide">
+    <form action={formAction} className={cn("print-hide flex flex-col", className)}>
       <Hidden athleteId={athleteId} kind={kind === "session" ? "skipSession" : "skipBlock"} id={id} />
       <input type="hidden" name="skipped" value={skipped ? "false" : "true"} />
-      <Button type="submit" variant={skipped ? "secondary" : "outline"} size="sm" disabled={pending}>
-        {skipped ? t.unskip : t.skip}
-      </Button>
-      {state.message ? <p className="mt-1 text-xs text-destructive">{state.message}</p> : null}
+      {skipped ? (
+        <TextButton type="submit" disabled={pending}>
+          {text}
+        </TextButton>
+      ) : (
+        <DestructiveButton type="submit" disabled={pending}>
+          {text}
+        </DestructiveButton>
+      )}
+      <ErrorLine alert>{state.message}</ErrorLine>
     </form>
   );
 }
@@ -67,12 +80,12 @@ export function ActualReps({
   const t = useMessages().athlete.training;
   const [state, formAction, pending] = useActionState(action, INIT);
   return (
-    <form action={formAction} className="print-hide flex items-center gap-2">
+    <form action={formAction} className="print-hide flex flex-wrap items-center gap-x-3 gap-y-1">
       <Hidden athleteId={athleteId} kind="actualReps" id={blockId} />
-      <label className="text-xs text-muted-foreground" htmlFor={`reps-${blockId}`}>
+      <label className="text-[13px] leading-[18px] text-muted-foreground" htmlFor={`reps-${blockId}`}>
         {t.actualReps}
       </label>
-      <Input
+      <FieldInput
         id={`reps-${blockId}`}
         name="reps"
         type="number"
@@ -81,13 +94,14 @@ export function ActualReps({
         max={99}
         defaultValue={actual ?? ""}
         placeholder={String(planned)}
-        className="h-8 w-16 text-center tabular-nums"
+        aria-invalid={state.message ? true : undefined}
+        className="w-20 text-center tabular-nums"
       />
-      <Button type="submit" variant="outline" size="sm" disabled={pending}>
+      <TextButton type="submit" disabled={pending}>
         {t.save}
-      </Button>
-      {state.ok ? <span className="text-xs text-muted-foreground">{t.saved}</span> : null}
-      {state.message ? <span className="text-xs text-destructive">{state.message}</span> : null}
+      </TextButton>
+      {state.ok ? <StatusLine>{t.saved}</StatusLine> : null}
+      <ErrorLine alert>{state.message}</ErrorLine>
     </form>
   );
 }
@@ -97,34 +111,35 @@ export function AthleteNotesForm({
   athleteId,
   sessionId,
   value,
+  label,
 }: {
   action: TrainingAction;
   athleteId: string;
   sessionId: string;
   value: string | null;
+  /** Replaces "Mijn notities" when the coach writes on the athlete's behalf. */
+  label?: string;
 }) {
   const t = useMessages().athlete.training;
   const [state, formAction, pending] = useActionState(action, INIT);
   return (
     <form action={formAction} className="print-hide flex flex-col gap-2">
       <Hidden athleteId={athleteId} kind="athleteNotes" id={sessionId} />
-      <label className="text-sm font-semibold" htmlFor={`notes-${sessionId}`}>
-        {t.athleteNotes}
+      <label className="font-semibold" htmlFor={`notes-${sessionId}`}>
+        {label ?? t.athleteNotes}
       </label>
-      <Textarea
+      <FieldTextarea
         id={`notes-${sessionId}`}
         name="text"
         defaultValue={value ?? ""}
         placeholder={t.athleteNotesHint}
-        rows={3}
+        rows={4}
         maxLength={2000}
       />
-      <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
-          {t.save}
-        </Button>
-        {state.ok ? <span className="text-xs text-muted-foreground">{t.saved}</span> : null}
-        {state.message ? <span className="text-xs text-destructive">{state.message}</span> : null}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-end md:gap-3">
+        <StatusLine className="md:mr-auto">{state.ok ? t.saved : null}</StatusLine>
+        <ErrorLine alert>{state.message}</ErrorLine>
+        <PrimaryButton disabled={pending}>{t.save}</PrimaryButton>
       </div>
     </form>
   );

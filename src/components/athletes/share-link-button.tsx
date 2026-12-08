@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { PillButton } from "@/components/ui/actions";
 import { useMessages } from "@/i18n/client";
 
 /** Parent-injected affordance (not part of the pure display header). */
-export function ShareLinkButton({ token }: { token: string }) {
+export function ShareLinkButton({ token, className }: { token: string; className?: string }) {
   const nl = useMessages();
   const [copied, setCopied] = useState(false);
 
@@ -21,8 +21,8 @@ export function ShareLinkButton({ token }: { token: string }) {
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={copy}>
-      {copied ? nl.athlete.linkCopied : nl.athlete.shareLink}
-    </Button>
+    <PillButton onClick={copy} className={className}>
+      <span aria-live="polite">{copied ? nl.athlete.linkCopied : nl.athlete.shareLink}</span>
+    </PillButton>
   );
 }

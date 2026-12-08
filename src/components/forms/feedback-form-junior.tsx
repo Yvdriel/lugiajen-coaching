@@ -1,12 +1,15 @@
 "use client";
 
-import { Input } from "@/components/ui/input";
+import { Group } from "@/components/ui/grouped-list";
+import { Fields } from "@/components/ui/form-rows";
 import { useMessages } from "@/i18n/client";
 import {
-  Field,
+  CoachSection,
+  FeedbackColumns,
   FeedbackFormShell,
+  GoalField,
+  GoalsGroup,
   type KataTemplateProps,
-  Section,
   SideASection,
   TextField,
 } from "./feedback-fields";
@@ -19,55 +22,48 @@ export function FeedbackFormJunior({
   const nl = useMessages();
   const f = nl.feedback;
   return (
-    <FeedbackFormShell formType="JUNIOR" repertoire={repertoire} {...props}>
+    <FeedbackFormShell
+      formType="JUNIOR"
+      repertoire={repertoire}
+      {...props}
+      agreements={(register) => (
+        <GoalsGroup>
+          <GoalField label={f.fields.goalMainProcess} name="goalMain" register={register} />
+          <GoalField label={f.fields.goalPerformance} name="goalPerformance" register={register} />
+          <GoalField label={f.fields.goalOutcome} name="goalOutcome" register={register} />
+          <GoalField label={f.fields.kataFocus} name="kataFocus" register={register} />
+        </GoalsGroup>
+      )}
+    >
       {(register, errors) => (
         <>
-          <SideASection
-            formType="JUNIOR"
-            register={register}
-            errors={errors}
-            repertoire={repertoire}
-            lock={lockSideA}
-          />
+          <FeedbackColumns>
+            <SideASection
+              formType="JUNIOR"
+              register={register}
+              errors={errors}
+              repertoire={repertoire}
+              lock={lockSideA}
+            />
+            <CoachSection register={register}>
+              <TextField
+                label={f.fields.trainingStructureFeedback}
+                name="trainingStructureFeedback"
+                register={register}
+                rows={3}
+              />
+            </CoachSection>
+          </FeedbackColumns>
 
-          <Section title={f.sideB}>
-            <TextField
-              label={f.fields.coachStrength}
-              name="coachStrength"
-              register={register}
-            />
-            <TextField
-              label={f.fields.coachDevelopmentArea}
-              name="coachDevelopmentArea"
-              register={register}
-            />
-            <TextField
-              label={f.fields.trainingStructureFeedback}
-              name="trainingStructureFeedback"
-              register={register}
-              rows={3}
-            />
-          </Section>
-
-          <Section title={f.goals}>
-            <Field label={f.fields.goalMainProcess}>
-              <Input {...register("goalMain")} />
-            </Field>
-            <Field label={f.fields.goalPerformance}>
-              <Input {...register("goalPerformance")} />
-            </Field>
-            <Field label={f.fields.goalOutcome}>
-              <Input {...register("goalOutcome")} />
-            </Field>
-            <Field label={f.fields.kataFocus}>
-              <Input {...register("kataFocus")} />
-            </Field>
-            <TextField
-              label={f.fields.periodizationNotes}
-              name="periodizationNotes"
-              register={register}
-            />
-          </Section>
+          <Group heading={f.form.planning}>
+            <Fields>
+              <TextField
+                label={f.fields.periodizationNotes}
+                name="periodizationNotes"
+                register={register}
+              />
+            </Fields>
+          </Group>
         </>
       )}
     </FeedbackFormShell>
