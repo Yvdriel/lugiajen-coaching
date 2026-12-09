@@ -160,11 +160,13 @@ export function blockDurationSec(
 
 /**
  * Sum of block durations, blocks in session order. Between two workout kata
- * (part 6) the switch takes the earlier block's rest between sets.
+ * (part 6) the switch takes the earlier block's rest between sets; between two
+ * parts that are not skipped, the session's transition.
  */
 export function sessionDurationSec(
   blocks: VliBlock[],
   timing: TimingLookup,
+  transitionSec = 0,
 ): { seconds: number | null; missing: MissingTiming[] } {
   let seconds: number | null = 0;
   const missing: MissingTiming[] = [];
@@ -179,6 +181,8 @@ export function sessionDurationSec(
     if (workout && prevWorkout && seconds != null) seconds += prevWorkout.restSectionSec ?? 0;
     prevWorkout = workout ? b : null;
   }
+  const parts = new Set(blocks.filter((b) => !b.skipped && b.part != null).map((b) => b.part));
+  if (seconds != null) seconds += Math.max(0, parts.size - 1) * transitionSec;
   return { seconds, missing };
 }
 

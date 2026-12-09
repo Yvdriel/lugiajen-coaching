@@ -269,6 +269,7 @@ export async function createSession(
     title: input.title ?? null,
     notes: input.notes ?? null,
     coachNotes: input.coachNotes ?? null,
+    ...(input.transitionSec != null ? { transitionSec: input.transitionSec } : {}),
   });
   if (blocks.length === 0) {
     await insertSession;
@@ -307,6 +308,7 @@ export async function updateSession(
     notes?: string | null;
     coachNotes?: string | null;
     planId?: string | null;
+    transitionSec?: number;
   },
 ): Promise<void> {
   await db

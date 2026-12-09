@@ -607,6 +607,7 @@ export const trainingSessions = pgTable(
     notes: text("notes"), // athlete-visible
     coachNotes: text("coach_notes"), // never in the portal (convention 3)
     athleteNotes: text("athlete_notes"), // athlete's own words after training; portal-writable
+    transitionSec: smallint("transition_sec").notNull().default(120), // between session parts
     skippedAt: timestamp("skipped_at"),
     loggedAt: timestamp("logged_at"), // athlete confirmed it in the portal
     createdAt: timestamp("created_at").notNull().defaultNow(),

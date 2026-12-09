@@ -70,6 +70,7 @@ export const sessionInputSchema = z.object({
   title: z.string().max(120).optional(),
   notes: z.string().max(4000).optional(),
   coachNotes: z.string().max(4000).optional(),
+  transitionSec: z.number().int().min(0).max(900).optional(),
   blocks: z.array(blockInputSchema).max(40),
 });
 export type SessionInput = z.infer<typeof sessionInputSchema>;

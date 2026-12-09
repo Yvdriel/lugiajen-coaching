@@ -157,6 +157,14 @@ describe("duration", () => {
     expect(sessionDurationSec([wo(), wo({ skipped: true }), wo()], timing).seconds).toBe(2 * 20 + 90);
     expect(sessionDurationSec([kb({ sections: [1], reps: 1, restRepSec: 0 }), wo()], timing).seconds).toBe(40);
   });
+
+  it("session adds the transition between parts that are not skipped", () => {
+    const part = (p: number, o: Partial<VliBlock> = {}) =>
+      kb({ kataId: null, split: null, sections: null, minutes: 10, part: p, ...o });
+    expect(sessionDurationSec([part(1), part(3), part(5)], timing, 120).seconds).toBe(1800 + 240);
+    expect(sessionDurationSec([part(1), part(3, { skipped: true }), part(5)], timing, 120).seconds).toBe(1200 + 120);
+    expect(sessionDurationSec([part(1), part(3)], timing).seconds).toBe(1200);
+  });
 });
 
 describe("done and weeks", () => {
