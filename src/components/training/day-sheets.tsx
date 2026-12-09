@@ -6,10 +6,11 @@ import {
   type DayPatch,
   donePatch,
   fill,
+  plannedCount,
   repsPatch,
-  repsUnit,
-  shownReps,
+  shownCount,
   splitLabel,
+  stepperLabel,
   stepperLine,
 } from "@/features/training/day-view";
 import { isKataBlock } from "@/features/training/vli";
@@ -85,7 +86,7 @@ export function BlockSheet({
 }) {
   const t = useMessages().athlete.training;
   const kata = isKataBlock(b);
-  const [value, setValue] = useState(shownReps(b));
+  const [value, setValue] = useState(shownCount(b));
   const [done, setDone] = useState(!b.skipped);
   const { name, detail } = splitLabel(b.label);
   const round = "size-16 rounded-full bg-(--day-fill) text-center text-[32px] leading-none";
@@ -102,7 +103,7 @@ export function BlockSheet({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col items-center gap-2 pt-2">
             <SheetDescription className={MUTED}>
-              {fill(t.day.repsUnit, { per: repsUnit(b, t) })}
+              {stepperLabel(b, t)}
             </SheetDescription>
             <div className="flex items-center gap-5">
               <button
@@ -134,7 +135,7 @@ export function BlockSheet({
             <Choice className="h-12" onClick={() => setValue(0)}>
               {t.day.notDone}
             </Choice>
-            <Choice className="h-12" onClick={() => setValue(b.reps ?? 0)}>
+            <Choice className="h-12" onClick={() => setValue(plannedCount(b))}>
               {t.day.asPlanned}
             </Choice>
           </div>

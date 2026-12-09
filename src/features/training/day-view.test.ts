@@ -22,7 +22,9 @@ import {
   sessionStatus,
   sessionSummary,
   slotEnd,
+  restPair,
   splitLabel,
+  stepperLabel,
   stepperLine,
   totalReps,
   weekSlots,
@@ -137,8 +139,7 @@ describe("slots", () => {
 
   it("slotEnd: own date Monday to Thursday, the Sunday for Friday to Sunday", () => {
     expect(slotEnd("2026-12-03")).toBe("2026-12-03");
-    for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"])
-      expect(slotEnd(d)).toBe("2026-12-06");
+    for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) expect(slotEnd(d)).toBe("2026-12-06");
     expect(slotEnd("2026-10-30")).toBe("2026-11-01"); // across a month
   });
 
@@ -270,9 +271,10 @@ describe("totalReps / sessionSummary", () => {
 
   it("counts kata blocks only: reps × rounds × sections", () => {
     expect(totalReps(blocks)).toEqual({ planned: 38, effective: 38 });
-    expect(
-      totalReps([blocks[0], { ...blocks[1], actualReps: 5 }, { ...blocks[2], skipped: true }]),
-    ).toEqual({ planned: 38, effective: 20 });
+    expect(totalReps([blocks[0], { ...blocks[1], actualReps: 5 }, { ...blocks[2], skipped: true }])).toEqual({
+      planned: 38,
+      effective: 20,
+    });
   });
 
   it("open: reps and duration, 'Nog niet gelogd.' on a past day", () => {
@@ -315,15 +317,19 @@ describe("totalReps / sessionSummary", () => {
 });
 
 describe("rows", () => {
-  it("kata row: planned value, sections, unit, rest", () => {
+  it("kata row: planned value, sections only, rest pair", () => {
     expect(blockRow(block({ id: "x" }), t)).toEqual({
       id: "x",
       kata: true,
       name: "Enpi",
-      lines: ["1/3 → 2/3 → 3/3, per deel", "30 s rust per herhaling, 2 min rust tussen de delen"],
+      lines: ["1/3 → 2/3 → 3/3"],
+      rest: { rep: "30 s", set: "2 min" },
       value: "7×",
       changed: false,
       planNote: null,
+      switchAfter: null,
+      badge: "Techniek",
+      emom: null,
     });
   });
 
@@ -337,13 +343,23 @@ describe("rows", () => {
     expect(blockRow(block({ actualReps: 0 }), t)).toMatchObject({ value: "Niet gedaan", changed: true });
   });
 
-  it("kata row: rounds, single section, full kata, vest, notes", () => {
+  it("kata row: single section, full kata, vest, notes", () => {
+    expect(blockRow(block({ sections: [3], rounds: 2, restRepSec: 0, vest: true, notes: "Rustig" }), t)).toMatchObject({
+      lines: ["3/3", "met vest", "Rustig"],
+      rest: { rep: null, set: "2 min" },
+    });
     expect(
-      blockRow(block({ sections: [3], rounds: 2, restRepSec: 0, vest: true, notes: "50% – 100%" }), t).lines,
-    ).toEqual(["3/3, per ronde, 2 rondes", "2 min rust tussen de rondes, met vest", "50% – 100%"]);
-    expect(
-      blockRow(block({ split: "full", sections: [1], reps: 3, restRepSec: null, restSectionSec: 90 }), t).lines,
-    ).toEqual(["Hele kata, in totaal", "90 s rust erna"]);
+      blockRow(block({ split: "full", sections: [1], reps: 3, restRepSec: null, restSectionSec: 90 }), t),
+    ).toMatchObject({ lines: ["Hele kata"], rest: { rep: null, set: null } });
+  });
+
+  it("restPair: 0 s is no rest; one set has no rest between sets", () => {
+    expect(restPair(block({ restRepSec: 0, restSectionSec: 0 }))).toEqual({ rep: null, set: null });
+    expect(restPair(block({ sections: [1], rounds: 1, restSectionSec: 60 }))).toEqual({ rep: "30 s", set: null });
+    expect(restPair(block({ sections: [1], rounds: 3, restRepSec: 10, restSectionSec: 10 }))).toEqual({
+      rep: "10 s",
+      set: "10 s",
+    });
   });
 
   it("non-kata row: label split at the colon, minutes, not done", () => {
@@ -352,6 +368,7 @@ describe("rows", () => {
       kata: false,
       name: "Warming-up",
       lines: ["foam roll, hip CARs", "Rustig"],
+      rest: null,
       value: "10 min",
       changed: false,
       planNote: null,
@@ -374,6 +391,93 @@ describe("rows", () => {
       ["Hoofdkata / techniek", ["main"]],
       ["Kata workout", ["wo"]],
     ]);
+    expect(groups[1].header).toBeNull();
+  });
+
+  const ladder = (o: Partial<BlockRow>) =>
+    block({
+      part: 6,
+      format: "quarter_kata",
+      sections: [1],
+      reps: 5,
+      rounds: 2,
+      restRepSec: 0,
+      restSectionSec: 90,
+      ...o,
+    });
+
+  it("workout: header carries badges and rest, kata switch equals rest between sets", () => {
+    const [g] = blockGroups(
+      [
+        ladder({ id: "a", kataName: "Sochin" }),
+        ladder({ id: "b", kataName: "Gojushiho Sho", split: "quarter", sections: [3] }),
+        ladder({ id: "c" }),
+      ],
+      t,
+    );
+    expect(g.header).toEqual({ badges: ["Ladder", "50-100-50-100-100%"], rest: { rep: null, set: "90 s" } });
+    expect(g.rows.map((r) => [r.id, r.lines, r.rest, r.value, r.switchAfter])).toEqual([
+      ["a", ["1/3"], null, "2×", "90 s"],
+      ["b", ["3/4"], null, "2×", "90 s"],
+      ["c", ["1/3"], null, "2×", null],
+    ]);
+  });
+
+  it("workout: mixed rests keep rest per row, header has badges only", () => {
+    const [g] = blockGroups([ladder({ id: "a" }), ladder({ id: "b", restSectionSec: 60 })], t);
+    expect(g.header).toEqual({ badges: ["Ladder", "50-100-50-100-100%"], rest: null });
+    expect(g.rows.map((r) => [r.rest, r.switchAfter])).toEqual([
+      [{ rep: null, set: "90 s" }, "90 s"],
+      [{ rep: null, set: "1 min" }, null],
+    ]);
+  });
+
+  it("EMOM: header rest is the rest of the minute, rows carry minutes, switch from rest between sets", () => {
+    const emom = (o: Partial<BlockRow>) =>
+      block({
+        part: 6,
+        format: "emom",
+        split: "quarter",
+        sections: [3],
+        reps: 8,
+        rounds: 1,
+        restSectionSec: 120,
+        ...o,
+      });
+    const [g] = blockGroups([emom({ id: "a", restRepSec: 36 }), emom({ id: "b", restRepSec: 45 })], t);
+    expect(g.header).toEqual({
+      badges: ["EMOM", "elke minuut op de minuut"],
+      rest: { rep: "rest van de minuut", set: null },
+    });
+    expect(g.rows.map((r) => [r.lines, r.rest, r.badge, r.emom, r.switchAfter])).toEqual([
+      [
+        ["3/4, 8 minuten"],
+        null,
+        null,
+        { minutes: 8, workSec: 24, caption: "24 s kata, 36 s rest van de minuut" },
+        "2 min",
+      ],
+      [
+        ["3/4, 8 minuten"],
+        null,
+        null,
+        { minutes: 8, workSec: 15, caption: "15 s kata, 45 s rest van de minuut" },
+        null,
+      ],
+    ]);
+  });
+
+  it("workout row counts sets: 5 reps per set, 2 sets", () => {
+    const wo = ladder({});
+    expect(blockRow(wo, t)).toMatchObject({ value: "2×", changed: false });
+    expect(blockRow({ ...wo, actualRounds: 1 }, t)).toMatchObject({ value: "1×", planNote: "plan 2×" });
+    expect(stepperLabel(wo, t)).toBe("Sets");
+    expect(stepperLine(wo, 2, t)).toBe("Gepland 2. Samen 10 herhalingen.");
+    expect(patchFields(repsPatch(wo, 2))).toEqual({ kind: "logBlock", id: "b", reps: "", skipped: "false" });
+    expect(applyPatch([session({ blocks: [wo] })], repsPatch(wo, 1))[0].blocks[0]).toMatchObject({
+      actualRounds: 1,
+      actualReps: null,
+    });
   });
 
   it("stepper line: total over rounds and sections, or not done", () => {
@@ -398,9 +502,21 @@ describe("writes", () => {
   });
 
   it("session writes carry their own flag", () => {
-    expect(patchFields({ kind: "logSession", id: "s", logged: true })).toEqual({ kind: "logSession", id: "s", logged: "true" });
-    expect(patchFields({ kind: "skipSession", id: "s", skipped: false })).toEqual({ kind: "skipSession", id: "s", skipped: "false" });
-    expect(patchFields({ kind: "athleteNotes", id: "s", text: "Zwaar" })).toEqual({ kind: "athleteNotes", id: "s", text: "Zwaar" });
+    expect(patchFields({ kind: "logSession", id: "s", logged: true })).toEqual({
+      kind: "logSession",
+      id: "s",
+      logged: "true",
+    });
+    expect(patchFields({ kind: "skipSession", id: "s", skipped: false })).toEqual({
+      kind: "skipSession",
+      id: "s",
+      skipped: "false",
+    });
+    expect(patchFields({ kind: "athleteNotes", id: "s", text: "Zwaar" })).toEqual({
+      kind: "athleteNotes",
+      id: "s",
+      text: "Zwaar",
+    });
   });
 
   it("skips a write that changes nothing", () => {

@@ -18,7 +18,7 @@ _Avoid_: Training, workout (see below)
 
 **Block**:
 One unit inside a session: one kata, one split, the sections trained, reps, rest.
-_Avoid_: Exercise, set, drill
+_Avoid_: Exercise, drill
 
 **Split**:
 How a kata is cut for training: full, half, third, quarter. Which splits a kata allows is fixed by its flexibility category.
@@ -27,6 +27,10 @@ _Avoid_: Part, division
 **Section**:
 One piece of a kata under a split, named by index and split: 2/4, 3/3, 1/2. Full kata is section 1/1.
 _Avoid_: Part, Q1, phase
+
+**Set**:
+What the athlete repeats between two rests of the longer kind: all reps of one section (Kanku Sho 1/3 ×7), or one ladder of a workout kata (50-100-50-100-100%). Stored as sections on review and technical blocks, as `rounds` on workout blocks. The athlete sees two rests: between reps and between sets.
+_Avoid_: Round (in athlete text)
 
 **Workout**:
 The sixth part of a session in the Karate Classroom session architecture (quarter kata, EMOM, beginning blast, circuit, vest). Never a synonym for session.

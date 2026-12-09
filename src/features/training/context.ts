@@ -51,7 +51,7 @@ export function withVli(
   timing: TimingLookup,
   today: string,
 ): SessionWithVli {
-  const d = sessionDurationSec(s.blocks, timing);
+  const d = sessionDurationSec(s.blocks, timing, s.transitionSec);
   return {
     ...s,
     vli: sessionVli(s.blocks),

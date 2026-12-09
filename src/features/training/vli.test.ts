@@ -47,6 +47,7 @@ describe("volume and load", () => {
 
   it("actualReps overrides reps; skipped block contributes nothing", () => {
     expect(blockVolume(kb({ reps: 10, actualReps: 6 }))).toBe(18);
+    expect(blockVolume(kb({ sections: [1], reps: 5, rounds: 2, actualRounds: 1 }))).toBe(5);
     expect(sessionVli([kb({ skipped: true })]).volume).toBe(0);
   });
 
@@ -147,6 +148,22 @@ describe("duration", () => {
     const r2 = sessionDurationSec([kb({ sections: [3], reps: 1 })], timing);
     expect(r2.seconds).toBeNull();
     expect(r2.missing).toHaveLength(1);
+  });
+
+  it("session counts the kata switch between workout blocks", () => {
+    const wo = (o: Partial<VliBlock> = {}) =>
+      kb({ part: 6, sections: [1], reps: 1, rounds: 1, restRepSec: 0, restSectionSec: 90, ...o });
+    expect(sessionDurationSec([wo(), wo(), wo()], timing).seconds).toBe(3 * 20 + 2 * 90);
+    expect(sessionDurationSec([wo(), wo({ skipped: true }), wo()], timing).seconds).toBe(2 * 20 + 90);
+    expect(sessionDurationSec([kb({ sections: [1], reps: 1, restRepSec: 0 }), wo()], timing).seconds).toBe(40);
+  });
+
+  it("session adds the transition between parts that are not skipped", () => {
+    const part = (p: number, o: Partial<VliBlock> = {}) =>
+      kb({ kataId: null, split: null, sections: null, minutes: 10, part: p, ...o });
+    expect(sessionDurationSec([part(1), part(3), part(5)], timing, 120).seconds).toBe(1800 + 240);
+    expect(sessionDurationSec([part(1), part(3, { skipped: true }), part(5)], timing, 120).seconds).toBe(1200 + 120);
+    expect(sessionDurationSec([part(1), part(3)], timing).seconds).toBe(1200);
   });
 });
 

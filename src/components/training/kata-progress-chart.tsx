@@ -35,7 +35,7 @@ export function plannedVolumePerKata(
         kataName: b.kataName ?? "",
         volume: 0,
       };
-      row.volume += blockVolume({ ...b, actualReps: null, skipped: false });
+      row.volume += blockVolume({ ...b, actualReps: null, actualRounds: null, skipped: false });
       out.set(b.kataId, row);
     }
   }

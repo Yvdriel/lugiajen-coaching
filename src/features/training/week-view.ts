@@ -1,6 +1,6 @@
 import type { BlockRow, PlanRow, SessionRow } from "@/lib/queries/training";
 import type { SessionWithVli } from "./context";
-import { addDays, isKataBlock, SPLIT_SIZE, weekStartOf } from "./vli";
+import { addDays, isKataBlock, logsRounds, SPLIT_SIZE, weekStartOf } from "./vli";
 
 // Pure helpers behind the week grid, agenda and day headers. No React, no DB.
 
@@ -52,10 +52,13 @@ export function planWeekOf(
   return i === -1 ? null : { index: i + 1, character: sorted[i].character };
 }
 
-/** Top-right corner of a grid cell: "×10 / third", "7 rondes" or "20 min". */
+/** Top-right corner of a grid cell: "×10 / third", "2 sets" or "20 min". */
 export function cellSummary(b: BlockRow): string {
   if (!isKataBlock(b)) return b.minutes == null ? "" : `${b.minutes} min`;
-  if (b.rounds > 1) return `${b.rounds} rondes`;
+  if (logsRounds(b))
+    return b.actualRounds == null
+      ? `${b.rounds} sets`
+      : `${b.actualRounds}/${b.rounds} sets`;
   return `${repsLabel(b)} / ${b.split}`;
 }
 

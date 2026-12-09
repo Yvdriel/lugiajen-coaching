@@ -1,0 +1,1 @@
+ALTER TABLE "training_sessions" ADD COLUMN "transition_sec" smallint DEFAULT 120 NOT NULL;

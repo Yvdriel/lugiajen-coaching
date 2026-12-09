@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { type TrainingAction, SkipToggle } from "@/components/training/session-controls";
 import {
   badges,
@@ -13,6 +13,7 @@ import {
   title,
   num,
 } from "@/components/training/session-view";
+import { RowLabel, RowSecondary, SwitchItem, WorkoutHeaderItem } from "@/components/training/rest-pills";
 import { PrimaryLink } from "@/components/ui/actions";
 import { EmptyLine, List, Row, StatTile } from "@/components/ui/grouped-list";
 import { DoneBadge } from "@/components/ui/marks";
@@ -175,26 +176,19 @@ export function SessionSheet({
       {blocks
         ? blockGroups(s.blocks, t).map((g) => (
             <Part key={g.part} heading={g.head} className="max-md:hidden">
-              <List tone="ground">
+              <List tone="ground" className={g.header ? "divide-y-0" : undefined}>
+                {g.header ? <WorkoutHeaderItem header={g.header} t={t} /> : null}
                 {onceRows(g).map((r) => (
-                  <Row
-                    key={r.id}
-                    label={r.name}
-                    secondary={
-                      r.lines.length > 0 ? (
-                        <>
-                          {r.lines.map((line, i) => (
-                            <span key={`${i}-${line}`} className="block">
-                              {line}
-                            </span>
-                          ))}
-                        </>
-                      ) : undefined
-                    }
-                    value={r.value || undefined}
-                    was={r.planNote ?? undefined}
-                    className="pl-3"
-                  />
+                  <Fragment key={r.id}>
+                    <Row
+                      label={<RowLabel row={r} />}
+                      secondary={<RowSecondary row={r} t={t} />}
+                      value={r.value || undefined}
+                      was={r.planNote ?? undefined}
+                      className="pl-3"
+                    />
+                  {r.switchAfter ? <SwitchItem time={r.switchAfter} t={t} /> : null}
+                  </Fragment>
                 ))}
               </List>
             </Part>

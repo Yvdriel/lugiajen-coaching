@@ -68,12 +68,15 @@ export function ActualReps({
   action,
   athleteId,
   blockId,
+  rounds,
   planned,
   actual,
 }: {
   action: TrainingAction;
   athleteId: string;
   blockId: string;
+  /** Counts rounds instead of reps (blocks with rounds > 1). */
+  rounds: boolean;
   planned: number;
   actual: number | null;
 }) {
@@ -83,7 +86,7 @@ export function ActualReps({
     <form action={formAction} className="print-hide flex flex-wrap items-center gap-x-3 gap-y-1">
       <Hidden athleteId={athleteId} kind="actualReps" id={blockId} />
       <label className="text-[13px] leading-[18px] text-muted-foreground" htmlFor={`reps-${blockId}`}>
-        {t.actualReps}
+        {rounds ? t.actualRounds : t.actualReps}
       </label>
       <FieldInput
         id={`reps-${blockId}`}

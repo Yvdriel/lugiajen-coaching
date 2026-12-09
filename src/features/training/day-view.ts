@@ -1,7 +1,14 @@
 import type { Messages } from "@/messages";
 import type { BlockRow, SessionRow } from "@/lib/queries/training";
 import type { SessionWithVli } from "./context";
-import { addDays, blockVolume, isKataBlock, weekStartOf } from "./vli";
+import {
+  addDays,
+  blockVolume,
+  effectiveReps,
+  isKataBlock,
+  logsRounds,
+  weekStartOf,
+} from "./vli";
 import { mainKata, sectionsArrow, type WeekGrid } from "./week-view";
 
 // Pure decisions behind the portal day flow (one day, one session, log it).
@@ -167,7 +174,7 @@ export function totalReps(blocks: BlockRow[]): { planned: number; effective: num
   let planned = 0;
   let effective = 0;
   for (const b of blocks) {
-    planned += blockVolume({ ...b, actualReps: null, skipped: false });
+    planned += blockVolume({ ...b, actualReps: null, actualRounds: null, skipped: false });
     effective += blockVolume(b);
   }
   return { planned, effective };
@@ -205,36 +212,72 @@ export function sessionSummary(
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
+export type RestPair = { rep: string | null; set: string | null }; // null = no rest
+
 export type DayRow = {
   id: string;
   kata: boolean;
   name: string;
   lines: string[]; // secondary lines under the name
+  rest: RestPair | null; // kata blocks only; null when the group header shows it
   value: string; // "7×", "15 min", "Niet gedaan" or ""
   changed: boolean; // differs from the plan
   planNote: string | null; // "plan 7×", only when changed
+  switchAfter: string | null; // "90 s": kata switch to the next workout kata
+  badge: string | null; // block type ("Review", "Techniek") when no workout header shows it
+  emom: EmomMinutes | null; // EMOM block: its minutes, split in kata and rest
 };
 
-export type DayGroup = { part: number; head: string; rows: DayRow[] };
+/** One EMOM block: `minutes` bars of 60 s, `workSec` kata and the rest of the minute. */
+export type EmomMinutes = { minutes: number; workSec: number; caption: string };
 
-function fmtRest(sec: number): string {
+/** Workout card header: format badges, and the rest when all its kata blocks share it. */
+export type GroupHeader = { badges: string[]; rest: RestPair | null };
+
+export type DayGroup = { part: number; head: string; header: GroupHeader | null; rows: DayRow[] };
+
+const WORKOUT_PART = 6;
+
+export function fmtRest(sec: number): string {
   return sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
 }
 
-/** Reps a kata block shows and its sheet starts on: 0 when not done. */
-export function shownReps(b: BlockRow): number {
-  return b.skipped ? 0 : (b.actualReps ?? b.reps ?? 0);
+/**
+ * What the athlete counts on a kata block: sets when the block has more than
+ * one round (a workout set is done as a whole), otherwise reps.
+ */
+export function plannedCount(b: BlockRow): number {
+  return logsRounds(b) ? b.rounds : (b.reps ?? 0);
 }
 
-/** How many times the stepper value is performed: rounds × sections. */
+/** The logged count, or null when it is as planned. */
+function loggedCount(b: BlockRow): number | null {
+  return logsRounds(b) ? (b.actualRounds ?? null) : b.actualReps;
+}
+
+/** Count a kata block shows and its sheet starts on: 0 when not done. */
+export function shownCount(b: BlockRow): number {
+  return b.skipped ? 0 : (loggedCount(b) ?? plannedCount(b));
+}
+
+/** Reps one stepper step stands for: reps × sections per round, or rounds × sections per rep. */
 export function repsFactor(b: BlockRow): number {
-  return b.rounds * (b.sections?.length ?? 1);
+  const sections = b.sections?.length ?? 1;
+  return logsRounds(b) ? effectiveReps(b) * sections : b.rounds * sections;
 }
 
-/** What one rep count stands for: per section, per round or the whole block. */
+/** What one rep count stands for: per section or the whole block. */
 export function repsUnit(b: BlockRow, t: T): string {
-  if ((b.sections?.length ?? 1) > 1) return t.day.perSection;
-  return b.rounds > 1 ? t.day.perRound : t.day.inTotal;
+  return (b.sections?.length ?? 1) > 1 ? t.day.perSection : t.day.inTotal;
+}
+
+/** Heading above the stepper: "Sets" or "Herhalingen per deel". */
+export function stepperLabel(b: BlockRow, t: T): string {
+  return logsRounds(b) ? t.day.setsUnit : fill(t.day.repsUnit, { per: repsUnit(b, t) });
+}
+
+export function countValue(n: number): string {
+  return `${n}×`;
 }
 
 /** Non-kata labels read "Warming-up: foam roll, …": name before the colon, detail after. */
@@ -246,39 +289,56 @@ export function splitLabel(label: string | null): { name: string; detail: string
     : { name: text.slice(0, i), detail: text.slice(i + 2).trim() || null };
 }
 
+/**
+ * Two rests, always: between reps, and between sets. A set is all reps of one
+ * section, or one round of a workout; the two never occur together, so both
+ * read restSectionSec. 0 s ("doorlopen") is no rest.
+ */
+export function restPair(b: BlockRow): RestPair {
+  const sets = (b.sections?.length ?? 1) * b.rounds;
+  return {
+    rep: b.restRepSec ? fmtRest(b.restRepSec) : null,
+    set: b.restSectionSec && sets > 1 ? fmtRest(b.restSectionSec) : null,
+  };
+}
+
 function kataLines(b: BlockRow, t: T): string[] {
-  const sections = (b.sections?.length ?? 1) > 1;
-  const first = [
-    b.split === "full" ? t.day.fullKata : sectionsArrow(b),
-    repsUnit(b, t),
-    ...(b.rounds > 1 ? [fill(t.day.rounds, { n: b.rounds })] : []),
-  ].join(", ");
-  const rest: string[] = [];
-  if (b.restRepSec) rest.push(fill(t.day.restPerRep, { t: fmtRest(b.restRepSec) }));
-  if (b.restSectionSec) {
-    const tpl = sections
-      ? t.day.restBetweenSections
-      : b.rounds > 1
-        ? t.day.restBetweenRounds
-        : t.day.restAfter;
-    rest.push(fill(tpl, { t: fmtRest(b.restSectionSec) }));
-  }
-  if (b.vest) rest.push(t.day.vest);
-  return [first, ...(rest.length > 0 ? [rest.join(", ")] : []), ...(b.notes ? [b.notes] : [])];
+  const sections = b.split === "full" ? t.day.fullKata : sectionsArrow(b);
+  const first = b.format === "emom" ? `${sections}, ${fill(t.day.minutes, { n: b.reps ?? 0 })}` : sections;
+  return [first, ...(b.vest ? [t.day.vest] : []), ...(b.notes ? [b.notes] : [])];
+}
+
+/** EMOM: every minute starts a rep; the kata takes 60 s minus the rest per rep. */
+function emomMinutes(b: BlockRow, t: T): EmomMinutes | null {
+  if (b.format !== "emom" || !b.reps) return null;
+  const rest = Math.min(60, b.restRepSec ?? 0);
+  return {
+    minutes: b.reps,
+    workSec: 60 - rest,
+    caption: fill(t.day.emomCaption, { work: fmtRest(60 - rest), rest: fmtRest(rest) }),
+  };
+}
+
+function formatLabel(format: BlockRow["format"], t: T): string | null {
+  return format === "other" ? null : t.day.formats[format];
 }
 
 export function blockRow(b: BlockRow, t: T): DayRow {
   if (isKataBlock(b)) {
-    const plan = b.reps ?? 0;
-    const v = shownReps(b);
+    const plan = plannedCount(b);
+    const v = shownCount(b);
     return {
       id: b.id,
       kata: true,
       name: b.kataName ?? "",
       lines: kataLines(b, t),
-      value: v === 0 ? t.day.notDone : `${v}×`,
+      rest: restPair(b),
+      value: v === 0 ? t.day.notDone : countValue(v),
       changed: v !== plan,
-      planNote: v !== plan ? fill(t.day.plan, { value: `${plan}×` }) : null,
+      planNote: v !== plan ? fill(t.day.plan, { value: countValue(plan) }) : null,
+      switchAfter: null,
+      badge: formatLabel(b.format, t),
+      emom: emomMinutes(b, t),
     };
   }
   const { name, detail } = splitLabel(b.label);
@@ -288,25 +348,73 @@ export function blockRow(b: BlockRow, t: T): DayRow {
     kata: false,
     name,
     lines: [detail, b.notes].filter((x): x is string => !!x),
+    rest: null,
     value: b.skipped ? t.day.notDone : min,
     changed: b.skipped,
     planNote: b.skipped && min ? fill(t.day.plan, { value: min }) : null,
+    switchAfter: null,
+    badge: null,
+    emom: null,
   };
+}
+
+function formatBadges(format: BlockRow["format"], t: T): string[] {
+  const name = formatLabel(format, t);
+  if (!name) return [];
+  if (format === "quarter_kata") return [name, t.day.ladderPattern];
+  if (format === "emom") return [name, t.day.emomPattern];
+  return [name];
+}
+
+/**
+ * Header for a workout whose kata blocks share a format: its badges, plus the
+ * rest when every block has the same (EMOM rest per rep differs per kata).
+ */
+function workoutHeader(blocks: BlockRow[], t: T): GroupHeader | null {
+  const kata = blocks.filter((b) => isKataBlock(b));
+  if (kata.length === 0) return null;
+  const [first] = kata;
+  if (!kata.every((b) => b.format === first.format)) return null;
+  const sameRest = kata.every(
+    (b) =>
+      (b.restRepSec ?? 0) === (first.restRepSec ?? 0) && (b.restSectionSec ?? 0) === (first.restSectionSec ?? 0),
+  );
+  const badges = formatBadges(first.format, t);
+  // EMOM: the rest per rep is whatever the minute leaves; the switch is the only other rest.
+  const rest = first.format === "emom" ? { rep: t.day.restOfMinute, set: null } : sameRest ? restPair(first) : null;
+  return badges.length > 0 || rest ? { badges, rest } : null;
+}
+
+/** Workout rows: the kata switch after a kata row equals its rest between sets. */
+function withSwitches(blocks: BlockRow[], rows: DayRow[]): DayRow[] {
+  return rows.map((r, i) => {
+    const b = blocks[i];
+    const next = blocks[i + 1];
+    const sec = b.restSectionSec ?? 0;
+    return isKataBlock(b) && next && isKataBlock(next) && sec > 0 ? { ...r, switchAfter: fmtRest(sec) } : r;
+  });
 }
 
 /** Blocks grouped by part (sorted), each group headed by the part's name. */
 export function blockGroups(blocks: BlockRow[], t: T): DayGroup[] {
   const parts = [...new Set(blocks.map((b) => b.part))].sort((a, b) => a - b);
-  return parts.map((part) => ({
-    part,
-    head: t.parts[part as keyof T["parts"]] ?? "",
-    rows: blocks.filter((b) => b.part === part).map((b) => blockRow(b, t)),
-  }));
+  return parts.map((part) => {
+    const own = blocks.filter((b) => b.part === part);
+    let rows = own.map((b) => blockRow(b, t));
+    let header: GroupHeader | null = null;
+    if (part === WORKOUT_PART) {
+      header = workoutHeader(own, t);
+      rows = withSwitches(own, rows);
+      if (header?.rest) rows = rows.map((r) => ({ ...r, rest: null }));
+      if (header) rows = rows.map((r) => ({ ...r, badge: null }));
+    }
+    return { part, head: t.parts[part as keyof T["parts"]] ?? "", header, rows };
+  });
 }
 
 /** Line under the stepper: "Gepland 7. Samen 28 herhalingen." */
 export function stepperLine(b: BlockRow, value: number, t: T): string {
-  const plan = b.reps ?? 0;
+  const plan = plannedCount(b);
   return value === 0
     ? fill(t.day.sheetNotDone, { plan })
     : fill(t.day.sheetPlanned, { plan, total: value * repsFactor(b) });
@@ -327,7 +435,7 @@ export function repsPatch(b: BlockRow, value: number): DayPatch {
   return {
     kind: "logBlock",
     id: b.id,
-    reps: value === b.reps ? null : value,
+    reps: value === plannedCount(b) ? null : value,
     skipped: false,
   };
 }
@@ -339,7 +447,7 @@ export function donePatch(b: BlockRow, done: boolean): DayPatch {
 
 /** True when the patch would write what the block already holds. */
 export function isNoop(b: BlockRow, p: DayPatch): boolean {
-  return p.kind === "logBlock" && p.reps === b.actualReps && p.skipped === b.skipped;
+  return p.kind === "logBlock" && p.reps === loggedCount(b) && p.skipped === b.skipped;
 }
 
 export function patchFields(p: DayPatch): Record<string, string> {
@@ -372,7 +480,13 @@ export function applyPatch<S extends SessionRow>(
         ? {
             ...s,
             blocks: s.blocks.map((b) =>
-              b.id === p.id ? { ...b, actualReps: p.reps, skipped: p.skipped } : b,
+              b.id === p.id
+                ? {
+                    ...b,
+                    ...(logsRounds(b) ? { actualRounds: p.reps } : { actualReps: p.reps }),
+                    skipped: p.skipped,
+                  }
+                : b,
             ),
           }
         : s,

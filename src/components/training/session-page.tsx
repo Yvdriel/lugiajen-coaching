@@ -11,7 +11,7 @@ import { SidePanel } from "@/components/ui/panel";
 import { BackLink, Screen, ScreenMain } from "@/components/ui/screen";
 import type { SessionWithVli } from "@/features/training/context";
 import { fill, sessionStatus } from "@/features/training/day-view";
-import { isKataBlock, weekStartOf } from "@/features/training/vli";
+import { isKataBlock, logsRounds, weekStartOf } from "@/features/training/vli";
 import { getMessages } from "@/i18n/server";
 
 /**
@@ -75,7 +75,14 @@ export async function SessionPage({
             blockControls={(b) => (
               <>
                 {isKataBlock(b) && b.reps != null ? (
-                  <ActualReps action={action} athleteId={athlete.id} blockId={b.id} planned={b.reps} actual={b.actualReps} />
+                  <ActualReps
+                    action={action}
+                    athleteId={athlete.id}
+                    blockId={b.id}
+                    rounds={logsRounds(b)}
+                    planned={logsRounds(b) ? b.rounds : b.reps}
+                    actual={logsRounds(b) ? b.actualRounds : b.actualReps}
+                  />
                 ) : null}
                 <SkipToggle action={action} athleteId={athlete.id} kind="block" id={b.id} skipped={b.skipped} />
               </>

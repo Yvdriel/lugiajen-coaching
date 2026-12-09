@@ -32,6 +32,8 @@ export type VliBlock = {
   minutes: number | null;
   skipped: boolean;
   actualReps: number | null;
+  actualRounds?: number | null;
+  part?: number; // session part; 6 = kata workout
 };
 
 export type Vli = { volume: number; load: number; intensity: number | null };
@@ -54,6 +56,15 @@ export function effectiveReps(b: VliBlock): number {
   return b.actualReps ?? b.reps ?? 0;
 }
 
+export function effectiveRounds(b: VliBlock): number {
+  return b.actualRounds ?? b.rounds;
+}
+
+/** Blocks planned in rounds (workouts, reviews) are logged in rounds, not reps. */
+export function logsRounds(b: Pick<VliBlock, "rounds">): boolean {
+  return b.rounds > 1;
+}
+
 export function isKataBlock(b: VliBlock): b is KataBlock {
   return (
     b.kataId != null &&
@@ -66,7 +77,7 @@ export function isKataBlock(b: VliBlock): b is KataBlock {
 /** Volume = every performance of any section counts 1. */
 export function blockVolume(b: VliBlock): number {
   if (!isKataBlock(b) || b.skipped) return 0;
-  return effectiveReps(b) * b.rounds * b.sections.length;
+  return effectiveReps(b) * effectiveRounds(b) * b.sections.length;
 }
 
 /** Load = full-kata equivalents: volume scaled by section fraction. */
@@ -140,24 +151,38 @@ export function blockDurationSec(
   }
   if (missing.length > 0) return { seconds: null, missing };
   perRound += Math.max(0, b.sections.length - 1) * restSection;
+  const rounds = effectiveRounds(b);
   return {
-    seconds: b.rounds * perRound + Math.max(0, b.rounds - 1) * restSection,
+    seconds: rounds * perRound + Math.max(0, rounds - 1) * restSection,
     missing,
   };
 }
 
+/**
+ * Sum of block durations, blocks in session order. Between two workout kata
+ * (part 6) the switch takes the earlier block's rest between sets; between two
+ * parts that are not skipped, the session's transition.
+ */
 export function sessionDurationSec(
   blocks: VliBlock[],
   timing: TimingLookup,
+  transitionSec = 0,
 ): { seconds: number | null; missing: MissingTiming[] } {
   let seconds: number | null = 0;
   const missing: MissingTiming[] = [];
+  let prevWorkout: VliBlock | null = null;
   for (const b of blocks) {
     const r = blockDurationSec(b, timing);
     missing.push(...r.missing);
     if (r.seconds == null) seconds = null;
     else if (seconds != null) seconds += r.seconds;
+    if (b.skipped) continue;
+    const workout = b.part === 6 && isKataBlock(b);
+    if (workout && prevWorkout && seconds != null) seconds += prevWorkout.restSectionSec ?? 0;
+    prevWorkout = workout ? b : null;
   }
+  const parts = new Set(blocks.filter((b) => !b.skipped && b.part != null).map((b) => b.part));
+  if (seconds != null) seconds += Math.max(0, parts.size - 1) * transitionSec;
   return { seconds, missing };
 }
 

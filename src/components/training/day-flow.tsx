@@ -2,8 +2,16 @@
 
 import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
-import { type ReactNode, useOptimistic, useState, useTransition } from "react";
+import { Fragment, type ReactNode, useOptimistic, useState, useTransition } from "react";
 import { BlockSheet, DAY_VARS, FOCUS, NotesSheet } from "@/components/training/day-sheets";
+import {
+  EmomBars,
+  RestPills,
+  SwitchItem,
+  TransitionDivider,
+  TypeBadge,
+  WorkoutHeaderItem,
+} from "@/components/training/rest-pills";
 import type { TrainingAction } from "@/components/training/session-controls";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import type { TrainingFormState } from "@/features/training/actions";
@@ -15,6 +23,7 @@ import {
   type DayPatch,
   type DayRow,
   fill,
+  fmtRest,
   headline,
   isEditable,
   isNoop,
@@ -34,6 +43,8 @@ import { addDays, weekStartOf } from "@/features/training/vli";
 import { useLocale, useMessages } from "@/i18n/client";
 import { formatDate } from "@/i18n/format";
 import { cn } from "@/lib/utils";
+
+type DayT = ReturnType<typeof useMessages>["athlete"]["training"];
 
 const INIT: TrainingFormState = { ok: false };
 const MUTED = "text-(color:--day-muted)";
@@ -60,17 +71,24 @@ function Chevron({ back, className }: { back?: boolean; className?: string }) {
   );
 }
 
-function Row({ row, adjust, onOpen }: { row: DayRow; adjust: string; onOpen?: () => void }) {
+function Row({ row, t, onOpen }: { row: DayRow; t: DayT; onOpen?: () => void }) {
   const cls = "flex min-h-[52px] w-full items-center justify-between gap-3 py-1.5 pl-4 text-left";
   const body = (
     <>
-      <span className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
+        {row.badge ? <span className="pb-1"><TypeBadge label={row.badge} /></span> : null}
         <span className="text-[17px] leading-[22px] break-words">{row.name}</span>
         {row.lines.map((line, i) => (
           <span key={i} className={cn("text-[13px] leading-[18px] break-words", MUTED)}>
             {line}
           </span>
         ))}
+        {row.emom ? (
+          <span className={cn("text-[13px] leading-[18px]", MUTED)}>
+            <EmomBars emom={row.emom} />
+          </span>
+        ) : null}
+        {row.rest ? <RestPills rest={row.rest} t={t} /> : null}
       </span>
       <span className="flex flex-none items-center gap-2">
         <span className="flex flex-col items-end">
@@ -81,7 +99,6 @@ function Row({ row, adjust, onOpen }: { row: DayRow; adjust: string; onOpen?: ()
             <span className={cn("text-[13px] leading-[18px]", MUTED)}>{row.planNote}</span>
           ) : null}
         </span>
-        {onOpen ? <Chevron className="text-muted-foreground" /> : null}
       </span>
     </>
   );
@@ -92,7 +109,7 @@ function Row({ row, adjust, onOpen }: { row: DayRow; adjust: string; onOpen?: ()
       className={cn(cls, "pr-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground")}
     >
       {body}
-      <span className="sr-only">, {adjust}</span>
+      <span className="sr-only">, {t.day.adjust}</span>
     </button>
   ) : (
     <div className={cn(cls, "pr-4")}>{body}</div>
@@ -405,18 +422,25 @@ export function DayFlow({
           ) : null}
 
           {session
-            ? blockGroups(session.blocks, t).map((g) => (
+            ? blockGroups(session.blocks, t).map((g, gi) => (
                 <section key={g.part} className="flex flex-none flex-col">
+                  {gi > 0 && session.transitionSec > 0 ? (
+                    <TransitionDivider label={fill(t.day.transition, { t: fmtRest(session.transitionSec) })} />
+                  ) : null}
                   <h2 className={HEAD}>{g.head}</h2>
-                  <ul className={cn(CARD, "divide-y divide-border")}>
+                  <ul className={cn(CARD, !g.header && "divide-y divide-border")}>
+                    {g.header ? <WorkoutHeaderItem header={g.header} t={t} /> : null}
                     {g.rows.map((row) => (
-                      <li key={row.id}>
-                        <Row
-                          row={row}
-                          adjust={t.day.adjust}
-                          onOpen={editable ? () => setSheet({ id: row.id, open: true }) : undefined}
-                        />
-                      </li>
+                      <Fragment key={row.id}>
+                        <li>
+                          <Row
+                            row={row}
+                            t={t}
+                            onOpen={editable ? () => setSheet({ id: row.id, open: true }) : undefined}
+                          />
+                        </li>
+                        {row.switchAfter ? <SwitchItem time={row.switchAfter} t={t} /> : null}
+                      </Fragment>
                     ))}
                   </ul>
                 </section>
