@@ -33,6 +33,7 @@ export type VliBlock = {
   skipped: boolean;
   actualReps: number | null;
   actualRounds?: number | null;
+  part?: number; // session part; 6 = kata workout
 };
 
 export type Vli = { volume: number; load: number; intensity: number | null };
@@ -157,17 +158,26 @@ export function blockDurationSec(
   };
 }
 
+/**
+ * Sum of block durations, blocks in session order. Between two workout kata
+ * (part 6) the switch takes the earlier block's rest between sets.
+ */
 export function sessionDurationSec(
   blocks: VliBlock[],
   timing: TimingLookup,
 ): { seconds: number | null; missing: MissingTiming[] } {
   let seconds: number | null = 0;
   const missing: MissingTiming[] = [];
+  let prevWorkout: VliBlock | null = null;
   for (const b of blocks) {
     const r = blockDurationSec(b, timing);
     missing.push(...r.missing);
     if (r.seconds == null) seconds = null;
     else if (seconds != null) seconds += r.seconds;
+    if (b.skipped) continue;
+    const workout = b.part === 6 && isKataBlock(b);
+    if (workout && prevWorkout && seconds != null) seconds += prevWorkout.restSectionSec ?? 0;
+    prevWorkout = workout ? b : null;
   }
   return { seconds, missing };
 }

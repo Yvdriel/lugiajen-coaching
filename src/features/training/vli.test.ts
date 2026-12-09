@@ -149,6 +149,14 @@ describe("duration", () => {
     expect(r2.seconds).toBeNull();
     expect(r2.missing).toHaveLength(1);
   });
+
+  it("session counts the kata switch between workout blocks", () => {
+    const wo = (o: Partial<VliBlock> = {}) =>
+      kb({ part: 6, sections: [1], reps: 1, rounds: 1, restRepSec: 0, restSectionSec: 90, ...o });
+    expect(sessionDurationSec([wo(), wo(), wo()], timing).seconds).toBe(3 * 20 + 2 * 90);
+    expect(sessionDurationSec([wo(), wo({ skipped: true }), wo()], timing).seconds).toBe(2 * 20 + 90);
+    expect(sessionDurationSec([kb({ sections: [1], reps: 1, restRepSec: 0 }), wo()], timing).seconds).toBe(40);
+  });
 });
 
 describe("done and weeks", () => {
