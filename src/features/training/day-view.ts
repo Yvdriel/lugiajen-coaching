@@ -224,7 +224,12 @@ export type DayRow = {
   changed: boolean; // differs from the plan
   planNote: string | null; // "plan 7×", only when changed
   switchAfter: string | null; // "90 s": kata switch to the next workout kata
+  badge: string | null; // block type ("Review", "Techniek") when no workout header shows it
+  emom: EmomMinutes | null; // EMOM block: its minutes, split in kata and rest
 };
+
+/** One EMOM block: `minutes` bars of 60 s, `workSec` kata and the rest of the minute. */
+export type EmomMinutes = { minutes: number; workSec: number; caption: string };
 
 /** Workout card header: format badges, and the rest when all its kata blocks share it. */
 export type GroupHeader = { badges: string[]; rest: RestPair | null };
@@ -233,7 +238,7 @@ export type DayGroup = { part: number; head: string; header: GroupHeader | null;
 
 const WORKOUT_PART = 6;
 
-function fmtRest(sec: number): string {
+export function fmtRest(sec: number): string {
   return sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
 }
 
@@ -298,8 +303,24 @@ export function restPair(b: BlockRow): RestPair {
 }
 
 function kataLines(b: BlockRow, t: T): string[] {
-  const first = b.split === "full" ? t.day.fullKata : sectionsArrow(b);
+  const sections = b.split === "full" ? t.day.fullKata : sectionsArrow(b);
+  const first = b.format === "emom" ? `${sections}, ${fill(t.day.minutes, { n: b.reps ?? 0 })}` : sections;
   return [first, ...(b.vest ? [t.day.vest] : []), ...(b.notes ? [b.notes] : [])];
+}
+
+/** EMOM: every minute starts a rep; the kata takes 60 s minus the rest per rep. */
+function emomMinutes(b: BlockRow, t: T): EmomMinutes | null {
+  if (b.format !== "emom" || !b.reps) return null;
+  const rest = Math.min(60, b.restRepSec ?? 0);
+  return {
+    minutes: b.reps,
+    workSec: 60 - rest,
+    caption: fill(t.day.emomCaption, { work: fmtRest(60 - rest), rest: fmtRest(rest) }),
+  };
+}
+
+function formatLabel(format: BlockRow["format"], t: T): string | null {
+  return format === "other" ? null : t.day.formats[format];
 }
 
 export function blockRow(b: BlockRow, t: T): DayRow {
@@ -316,6 +337,8 @@ export function blockRow(b: BlockRow, t: T): DayRow {
       changed: v !== plan,
       planNote: v !== plan ? fill(t.day.plan, { value: countValue(plan) }) : null,
       switchAfter: null,
+      badge: formatLabel(b.format, t),
+      emom: emomMinutes(b, t),
     };
   }
   const { name, detail } = splitLabel(b.label);
@@ -330,13 +353,17 @@ export function blockRow(b: BlockRow, t: T): DayRow {
     changed: b.skipped,
     planNote: b.skipped && min ? fill(t.day.plan, { value: min }) : null,
     switchAfter: null,
+    badge: null,
+    emom: null,
   };
 }
 
 function formatBadges(format: BlockRow["format"], t: T): string[] {
-  if (format === "other" || format === "review" || format === "technical") return [];
-  const name = t.day.formats[format];
-  return format === "quarter_kata" ? [name, t.day.ladderPattern] : [name];
+  const name = formatLabel(format, t);
+  if (!name) return [];
+  if (format === "quarter_kata") return [name, t.day.ladderPattern];
+  if (format === "emom") return [name, t.day.emomPattern];
+  return [name];
 }
 
 /**
@@ -353,7 +380,8 @@ function workoutHeader(blocks: BlockRow[], t: T): GroupHeader | null {
       (b.restRepSec ?? 0) === (first.restRepSec ?? 0) && (b.restSectionSec ?? 0) === (first.restSectionSec ?? 0),
   );
   const badges = formatBadges(first.format, t);
-  const rest = sameRest ? restPair(first) : null;
+  // EMOM: the rest per rep is whatever the minute leaves; the switch is the only other rest.
+  const rest = first.format === "emom" ? { rep: t.day.restOfMinute, set: null } : sameRest ? restPair(first) : null;
   return badges.length > 0 || rest ? { badges, rest } : null;
 }
 
@@ -378,6 +406,7 @@ export function blockGroups(blocks: BlockRow[], t: T): DayGroup[] {
       header = workoutHeader(own, t);
       rows = withSwitches(own, rows);
       if (header?.rest) rows = rows.map((r) => ({ ...r, rest: null }));
+      if (header) rows = rows.map((r) => ({ ...r, badge: null }));
     }
     return { part, head: t.parts[part as keyof T["parts"]] ?? "", header, rows };
   });

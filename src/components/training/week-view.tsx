@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode, useState } from "react";
-import { RestPills, SwitchItem, WorkoutHeaderItem } from "@/components/training/rest-pills";
+import { RowLabel, RowSecondary, SwitchItem, WorkoutHeaderItem } from "@/components/training/rest-pills";
 import { BlockLine } from "@/components/training/block-line";
 import { SlotHeader } from "@/components/training/day-header";
 import type { TrainingAction } from "@/components/training/session-controls";
@@ -275,24 +275,13 @@ function PhoneSession({
       </List>
       {blockGroups(s.blocks, t).map((g) => (
         <Group key={g.part} heading={g.head} as="h3">
-          <List>
+          <List className={g.header ? "divide-y-0" : undefined}>
             {g.header ? <WorkoutHeaderItem header={g.header} t={t} /> : null}
             {onceRows(g).map((r) => (
               <Fragment key={r.id}>
                 <Row
-                  label={r.name}
-                  secondary={
-                    r.lines.length > 0 || r.rest ? (
-                      <>
-                        {r.lines.map((line, i) => (
-                          <span key={`${i}-${line}`} className="block">
-                            {line}
-                          </span>
-                        ))}
-                        {r.rest ? <RestPills rest={r.rest} t={t} /> : null}
-                      </>
-                    ) : undefined
-                  }
+                  label={<RowLabel row={r} />}
+                  secondary={<RowSecondary row={r} t={t} />}
                   value={r.value || undefined}
                   was={r.planNote ?? undefined}
                 />

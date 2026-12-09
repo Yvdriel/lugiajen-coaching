@@ -4,7 +4,14 @@ import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
 import { Fragment, type ReactNode, useOptimistic, useState, useTransition } from "react";
 import { BlockSheet, DAY_VARS, FOCUS, NotesSheet } from "@/components/training/day-sheets";
-import { RestPills, SwitchItem, WorkoutHeaderItem } from "@/components/training/rest-pills";
+import {
+  EmomBars,
+  RestPills,
+  SwitchItem,
+  TransitionDivider,
+  TypeBadge,
+  WorkoutHeaderItem,
+} from "@/components/training/rest-pills";
 import type { TrainingAction } from "@/components/training/session-controls";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import type { TrainingFormState } from "@/features/training/actions";
@@ -16,6 +23,7 @@ import {
   type DayPatch,
   type DayRow,
   fill,
+  fmtRest,
   headline,
   isEditable,
   isNoop,
@@ -67,13 +75,19 @@ function Row({ row, t, onOpen }: { row: DayRow; t: DayT; onOpen?: () => void }) 
   const cls = "flex min-h-[52px] w-full items-center justify-between gap-3 py-1.5 pl-4 text-left";
   const body = (
     <>
-      <span className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
+        {row.badge ? <span className="pb-1"><TypeBadge label={row.badge} /></span> : null}
         <span className="text-[17px] leading-[22px] break-words">{row.name}</span>
         {row.lines.map((line, i) => (
           <span key={i} className={cn("text-[13px] leading-[18px] break-words", MUTED)}>
             {line}
           </span>
         ))}
+        {row.emom ? (
+          <span className={cn("text-[13px] leading-[18px]", MUTED)}>
+            <EmomBars emom={row.emom} />
+          </span>
+        ) : null}
         {row.rest ? <RestPills rest={row.rest} t={t} /> : null}
       </span>
       <span className="flex flex-none items-center gap-2">
@@ -408,10 +422,13 @@ export function DayFlow({
           ) : null}
 
           {session
-            ? blockGroups(session.blocks, t).map((g) => (
+            ? blockGroups(session.blocks, t).map((g, gi) => (
                 <section key={g.part} className="flex flex-none flex-col">
+                  {gi > 0 && session.transitionSec > 0 ? (
+                    <TransitionDivider label={fill(t.day.transition, { t: fmtRest(session.transitionSec) })} />
+                  ) : null}
                   <h2 className={HEAD}>{g.head}</h2>
-                  <ul className={cn(CARD, "divide-y divide-border")}>
+                  <ul className={cn(CARD, !g.header && "divide-y divide-border")}>
                     {g.header ? <WorkoutHeaderItem header={g.header} t={t} /> : null}
                     {g.rows.map((row) => (
                       <Fragment key={row.id}>

@@ -328,6 +328,8 @@ describe("rows", () => {
       changed: false,
       planNote: null,
       switchAfter: null,
+      badge: "Techniek",
+      emom: null,
     });
   });
 
@@ -430,14 +432,38 @@ describe("rows", () => {
     ]);
   });
 
-  it("EMOM: badge, rest per row, kata switch from rest between sets", () => {
+  it("EMOM: header rest is the rest of the minute, rows carry minutes, switch from rest between sets", () => {
     const emom = (o: Partial<BlockRow>) =>
-      block({ part: 6, format: "emom", sections: [3], reps: 8, rounds: 1, restSectionSec: 120, ...o });
-    const [g] = blockGroups([emom({ id: "a", restRepSec: 45 }), emom({ id: "b", restRepSec: 36 })], t);
-    expect(g.header).toEqual({ badges: ["EMOM"], rest: null });
-    expect(g.rows.map((r) => [r.rest, r.switchAfter])).toEqual([
-      [{ rep: "45 s", set: null }, "2 min"],
-      [{ rep: "36 s", set: null }, null],
+      block({
+        part: 6,
+        format: "emom",
+        split: "quarter",
+        sections: [3],
+        reps: 8,
+        rounds: 1,
+        restSectionSec: 120,
+        ...o,
+      });
+    const [g] = blockGroups([emom({ id: "a", restRepSec: 36 }), emom({ id: "b", restRepSec: 45 })], t);
+    expect(g.header).toEqual({
+      badges: ["EMOM", "elke minuut op de minuut"],
+      rest: { rep: "rest van de minuut", set: null },
+    });
+    expect(g.rows.map((r) => [r.lines, r.rest, r.badge, r.emom, r.switchAfter])).toEqual([
+      [
+        ["3/4, 8 minuten"],
+        null,
+        null,
+        { minutes: 8, workSec: 24, caption: "24 s kata, 36 s rest van de minuut" },
+        "2 min",
+      ],
+      [
+        ["3/4, 8 minuten"],
+        null,
+        null,
+        { minutes: 8, workSec: 15, caption: "15 s kata, 45 s rest van de minuut" },
+        null,
+      ],
     ]);
   });
 

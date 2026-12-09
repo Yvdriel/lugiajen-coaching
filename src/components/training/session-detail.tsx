@@ -8,11 +8,17 @@ import {
   statusText,
   title,
 } from "@/components/training/session-view";
-import { RestPills, SwitchItem, WorkoutHeaderItem } from "@/components/training/rest-pills";
+import {
+  RowLabel,
+  RowSecondary,
+  SwitchItem,
+  TransitionDivider,
+  WorkoutHeaderItem,
+} from "@/components/training/rest-pills";
 import { Group, List, Row, StatTile, Surface } from "@/components/ui/grouped-list";
 import { DoneBadge } from "@/components/ui/marks";
 import type { SessionWithVli } from "@/features/training/context";
-import { blockGroups, durationMin, sessionStatus } from "@/features/training/day-view";
+import { blockGroups, durationMin, fill, fmtRest, sessionStatus } from "@/features/training/day-view";
 import { SPLIT_SIZE } from "@/features/training/vli";
 import { getLocale, getMessages } from "@/i18n/server";
 import type { BlockRow } from "@/lib/queries/training";
@@ -97,9 +103,15 @@ export async function SessionDetail({
         </Group>
       ) : null}
 
-      {blockGroups(s.blocks, t).map((g) => (
+      {blockGroups(s.blocks, t).map((g, gi) => (
         <Group key={g.part} heading={g.head}>
-          <List>
+          {gi > 0 && s.transitionSec > 0 ? (
+            <TransitionDivider
+              label={fill(t.day.transition, { t: fmtRest(s.transitionSec) })}
+              className="order-first -mt-1 pb-2"
+            />
+          ) : null}
+          <List className={g.header ? "divide-y-0" : undefined}>
             {g.header ? <WorkoutHeaderItem header={g.header} t={t} /> : null}
             {g.rows.map((r) => {
               const b = byId.get(r.id);
@@ -108,19 +120,8 @@ export async function SessionDetail({
               const row = (
                 <Row
                   key={r.id}
-                  label={r.name}
-                  secondary={
-                    r.lines.length > 0 || r.rest ? (
-                      <>
-                        {r.lines.map((line, i) => (
-                          <span key={`${i}-${line}`} className="block">
-                            {line}
-                          </span>
-                        ))}
-                        {r.rest ? <RestPills rest={r.rest} t={t} /> : null}
-                      </>
-                    ) : undefined
-                  }
+                  label={<RowLabel row={r} />}
+                  secondary={<RowSecondary row={r} t={t} />}
                   value={r.value || undefined}
                   was={r.planNote ?? undefined}
                 >
