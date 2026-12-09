@@ -14,7 +14,8 @@ export default async function PortalLayout({
   const nl = await getMessages();
   return (
     <div className="min-h-full">
-      <header className="border-b border-border">
+      {/* The training day flow is a full-height screen with its own back link. */}
+      <header className="border-b border-border [body:has([data-day-flow])_&]:hidden">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-6 py-4">
           <LanguageToggle />
           <div className="flex items-baseline gap-2">
