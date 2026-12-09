@@ -1,38 +1,50 @@
 "use client";
 
-import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n/client";
 import {
   CoachSection,
-  Field,
-  type FeedbackTemplateProps,
+  FeedbackColumns,
   FeedbackFormShell,
-  Section,
+  type FeedbackTemplateProps,
+  GoalField,
+  GoalsGroup,
+  type KataRepertoireItem,
   SideASection,
 } from "./feedback-fields";
 
-export function FeedbackFormU12({ lockSideA, ...props }: FeedbackTemplateProps) {
+/**
+ * `repertoire` feeds only the athlete's kata self-rating (the prepare form asks U12
+ * for it too), so a prepared U12 meeting keeps those answers on save. The action
+ * items stay general for U12.
+ */
+export function FeedbackFormU12({
+  lockSideA,
+  repertoire,
+  ...props
+}: FeedbackTemplateProps & { repertoire?: KataRepertoireItem[] }) {
   const nl = useMessages();
   const f = nl.feedback;
   return (
-    <FeedbackFormShell formType="U12" {...props}>
+    <FeedbackFormShell
+      formType="U12"
+      {...props}
+      agreements={(register) => (
+        <GoalsGroup>
+          <GoalField label={f.fields.goalMain} name="goalMain" register={register} />
+        </GoalsGroup>
+      )}
+    >
       {(register, errors) => (
-        <>
+        <FeedbackColumns>
           <SideASection
             formType="U12"
             register={register}
             errors={errors}
+            repertoire={repertoire}
             lock={lockSideA}
           />
-
           <CoachSection register={register} />
-
-          <Section title={f.goals}>
-            <Field label={f.fields.goalMain}>
-              <Input {...register("goalMain")} />
-            </Field>
-          </Section>
-        </>
+        </FeedbackColumns>
       )}
     </FeedbackFormShell>
   );

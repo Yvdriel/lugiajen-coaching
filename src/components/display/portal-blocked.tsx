@@ -1,3 +1,5 @@
+import { PortalColumn } from "@/components/display/portal-parts";
+import { PageHeader } from "@/components/ui/screen";
 import { getMessages } from "@/i18n/server";
 
 /**
@@ -7,14 +9,12 @@ import { getMessages } from "@/i18n/server";
 export async function PortalBlocked() {
   const nl = await getMessages();
   return (
-    <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-        {nl.app.name}
-      </p>
-      <h1 className="font-heading text-xl font-semibold">
-        {nl.portal.blockedTitle}
-      </h1>
-      <p className="text-sm text-muted-foreground">{nl.portal.blockedBody}</p>
-    </div>
+    <PortalColumn>
+      <PageHeader
+        caption={nl.portal.title}
+        title={nl.portal.blockedTitle}
+        description={nl.portal.blockedBody}
+      />
+    </PortalColumn>
   );
 }

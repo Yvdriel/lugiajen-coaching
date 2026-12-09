@@ -1,21 +1,32 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { useActionState, useId, useState } from "react";
+import { PillButton, PlusIcon, TextButton } from "@/components/ui/actions";
+import { FOCUS } from "@/components/ui/focus";
+import {
+  ErrorLine,
+  FieldRow,
+  Fields,
+  FieldSelect,
+  FieldTextarea,
+  LongTextRow,
+} from "@/components/ui/form-rows";
+import { EmptyLine, Group } from "@/components/ui/grouped-list";
+import { SegmentedChoice } from "@/components/ui/segmented";
+import { Stepper } from "@/components/ui/stepper";
 import {
   type AthleteKataFormState,
   assignKata,
 } from "@/features/kata/actions";
 import { useMessages } from "@/i18n/client";
-
-const selectClass =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+import { cn } from "@/lib/utils";
 
 export type AssignKataOption = { id: string; name: string };
 
+/**
+ * "Kata toevoegen": a muted text button under the repertoire that opens the assign
+ * form inline as a grouped form (kata, round order, competition kata, notes).
+ */
 export function AssignKataForm({
   athleteId,
   options,
@@ -24,73 +35,128 @@ export function AssignKataForm({
   options: AssignKataOption[];
 }) {
   const nl = useMessages();
-  const [state, formAction, pending] = useActionState<
-    AthleteKataFormState,
-    FormData
-  >(assignKata, { ok: false });
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (state.ok) formRef.current?.reset();
-  }, [state]);
-
   const k = nl.kata;
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const [round, setRound] = useState<number | null>(null);
+  const [competition, setCompetition] = useState<"true" | "false">("false");
+  const [state, formAction, pending] = useActionState<AthleteKataFormState, FormData>(
+    async (prev, formData) => {
+      const result = await assignKata(prev, formData);
+      if (result.ok) {
+        setOpen(false);
+        setRound(null);
+        setCompetition("false");
+      }
+      return result;
+    },
+    { ok: false },
+  );
 
   if (options.length === 0) {
-    return <p className="text-sm text-muted-foreground">{k.allAssigned}</p>;
+    return <EmptyLine>{k.allAssigned}</EmptyLine>;
   }
 
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={cn(
+          "flex min-h-11 items-center gap-2 self-start px-4 text-muted-foreground md:min-h-9",
+          FOCUS,
+        )}
+      >
+        <PlusIcon />
+        {k.assign}
+      </button>
+    );
+  }
+
+  const ids = {
+    kata: `${uid}-kata`,
+    kataError: `${uid}-kata-error`,
+    round: `${uid}-round`,
+    roundError: `${uid}-round-error`,
+    competition: `${uid}-competition`,
+    notes: `${uid}-notes`,
+  };
+  const fe = state.fieldErrors ?? {};
+
   return (
-    <form
-      ref={formRef}
-      action={formAction}
-      className="flex flex-col gap-4 rounded-lg border border-border p-4"
-    >
-      <p className="text-sm font-medium">{k.assignTitle}</p>
+    <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="athleteId" value={athleteId} />
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <Label>{k.selectKata}</Label>
-          <select className={selectClass} name="kataId" defaultValue="">
-            <option value="" disabled>
-              —
-            </option>
-            {options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
+      <Group heading={k.assignTitle}>
+        <Fields>
+          <FieldRow
+            label={k.selectKata}
+            htmlFor={ids.kata}
+            error={fe.kataId}
+            errorId={ids.kataError}
+          >
+            <FieldSelect
+              id={ids.kata}
+              name="kataId"
+              defaultValue=""
+              aria-invalid={fe.kataId ? true : undefined}
+              aria-describedby={fe.kataId ? ids.kataError : undefined}
+            >
+              <option value="" disabled>
+                {k.selectKata}
               </option>
-            ))}
-          </select>
-          {state.fieldErrors?.kataId ? (
-            <p className="text-sm text-destructive">{state.fieldErrors.kataId}</p>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label>{k.roundOrder}</Label>
-          <Input type="number" min={1} max={20} name="roundOrder" />
-        </div>
-      </div>
-
-      <label className="flex w-fit items-center gap-2 text-sm">
-        <input type="checkbox" name="isCompetitionKata" />
-        {k.isCompetitionKata}
-      </label>
-
-      <div className="flex flex-col gap-1.5">
-        <Label>{k.notes}</Label>
-        <Textarea rows={2} name="notes" />
-      </div>
-
-      {state.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
-      ) : null}
-
-      <div>
-        <Button type="submit" size="sm" disabled={pending}>
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </FieldSelect>
+          </FieldRow>
+          <FieldRow
+            label={k.roundOrder}
+            labelId={ids.round}
+            control="auto"
+            error={fe.roundOrder}
+            errorId={ids.roundError}
+          >
+            <Stepper
+              labelledBy={ids.round}
+              name="roundOrder"
+              value={round}
+              onChange={setRound}
+              min={1}
+              max={20}
+              clearable
+              emptyLabel={k.noRound}
+              decrementLabel={k.roundLower}
+              incrementLabel={k.roundHigher}
+            />
+          </FieldRow>
+          <FieldRow label={k.isCompetitionKata} labelId={ids.competition} control="auto">
+            <SegmentedChoice
+              labelledBy={ids.competition}
+              name="isCompetitionKata"
+              fill={false}
+              options={[
+                { value: "true", label: k.yes },
+                { value: "false", label: k.no },
+              ]}
+              value={competition}
+              onChange={setCompetition}
+            />
+          </FieldRow>
+          <LongTextRow label={k.notes} htmlFor={ids.notes} error={fe.notes}>
+            <FieldTextarea id={ids.notes} name="notes" rows={2} />
+          </LongTextRow>
+        </Fields>
+      </Group>
+      <ErrorLine alert className="px-4">
+        {state.message}
+      </ErrorLine>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 md:px-0">
+        <PillButton type="submit" disabled={pending}>
           {pending ? nl.common.loading : k.assign}
-        </Button>
+        </PillButton>
+        <TextButton onClick={() => setOpen(false)}>{nl.common.cancel}</TextButton>
       </div>
     </form>
   );

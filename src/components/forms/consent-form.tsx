@@ -1,11 +1,19 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PortalStatus } from "@/components/display/portal-parts";
+import { PrimaryButton } from "@/components/ui/actions";
+import { FOCUS } from "@/components/ui/focus";
+import {
+  ErrorLine,
+  FieldInput,
+  Fields,
+  LongTextRow,
+} from "@/components/ui/form-rows";
+import { Dock } from "@/components/ui/side-sheet";
 import type { ConsentFormState } from "@/features/athletes/consent-actions";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 const COUNTDOWN_SECONDS = 10;
 
@@ -54,68 +62,64 @@ export function ConsentForm({
   }, [agreed]);
 
   if (state.ok) {
-    return (
-      <div className="rounded-lg border border-border bg-muted/40 p-4">
-        <p className="text-sm font-medium">{c.submitted}</p>
-        <p className="text-sm text-muted-foreground">{c.submittedHint}</p>
-      </div>
-    );
+    return <PortalStatus title={c.submitted}>{c.submittedHint}</PortalStatus>;
   }
 
   const progress = ((COUNTDOWN_SECONDS - secondsLeft) / COUNTDOWN_SECONDS) * 100;
   const locked = secondsLeft > 0;
+  const nameError = state.fieldErrors?.fullName;
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" noValidate>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="fullName">{c.fullNameLabel}</Label>
-        <Input
-          id="fullName"
-          name="fullName"
-          placeholder={c.fullNamePlaceholder}
-          autoComplete="name"
-        />
-        {state.fieldErrors?.fullName ? (
-          <p className="text-sm text-destructive">
-            {state.fieldErrors.fullName}
-          </p>
-        ) : null}
-      </div>
+    <form action={formAction} className="flex flex-col gap-3.5 md:gap-6" noValidate>
+      <Fields>
+        <LongTextRow
+          label={c.fullNameLabel}
+          htmlFor="fullName"
+          error={nameError}
+          errorId="fullName-error"
+        >
+          <FieldInput
+            id="fullName"
+            name="fullName"
+            placeholder={c.fullNamePlaceholder}
+            autoComplete="name"
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? "fullName-error" : undefined}
+          />
+        </LongTextRow>
+        <label className="flex min-h-[52px] cursor-pointer items-start gap-3 px-4 py-3.5">
+          <input
+            type="checkbox"
+            className={cn("mt-px size-[22px] flex-none accent-primary md:mt-0 md:size-5", FOCUS)}
+            checked={agreed}
+            onChange={(e) => toggleAgree(e.target.checked)}
+          />
+          <span className="text-[17px] leading-[22px] md:text-[15px] md:leading-5">{c.agree}</span>
+        </label>
+      </Fields>
 
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={agreed}
-          onChange={(e) => toggleAgree(e.target.checked)}
-        />
-        <span>{c.agree}</span>
-      </label>
+      <ErrorLine alert className="px-4">
+        {state.message}
+      </ErrorLine>
 
       {agreed ? (
-        <div className="flex flex-col gap-2">
+        <Dock>
           {locked ? (
-            <div className="flex flex-col gap-1">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="flex flex-col gap-1.5 md:mr-auto md:w-56">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-track" aria-hidden>
                 <div
-                  className="h-full bg-foreground transition-[width] duration-1000 ease-linear"
+                  className="h-full bg-primary transition-[width] duration-1000 ease-linear"
                   style={{ width: `${progress}%` }}
                 />
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-center text-[13px] leading-[18px] text-muted-foreground tabular-nums md:text-left">
                 {c.countdown} {secondsLeft}
                 {c.countdownUnit}
               </p>
             </div>
           ) : null}
-          <Button type="submit" disabled={pending || locked} className="w-fit">
-            {c.submit}
-          </Button>
-        </div>
-      ) : null}
-
-      {state.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
+          <PrimaryButton disabled={pending || locked}>{c.submit}</PrimaryButton>
+        </Dock>
       ) : null}
     </form>
   );

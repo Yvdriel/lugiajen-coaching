@@ -1,31 +1,29 @@
+import { RatingDots } from "@/components/ui/rating";
+
 /**
- * A 1-N rating rendered as filled/empty marks — monochrome only (brand rule: no
- * color to carry meaning). Hook-free so it renders on both server and client. Returns
- * null for an unset value.
+ * A 1-N rating as ink dots out of `max` with the number after them (monochrome:
+ * no colour carries meaning). Hook-free so it renders on both server and client.
+ * Returns null for an unset value. `label` is read instead of the dots ("4 van 5").
  */
 export function RatingMarks({
   value,
   max = 5,
+  label,
+  className,
 }: {
   value: number | null | undefined;
   max?: number;
+  label?: string;
+  className?: string;
 }) {
   if (value == null) return null;
   const filled = Math.max(0, Math.min(max, Math.round(value)));
   return (
-    <span
-      className="inline-flex items-center gap-0.5 text-sm leading-none"
-      aria-label={`${filled}/${max}`}
-    >
-      {Array.from({ length: max }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden
-          className={i < filled ? "text-foreground" : "text-muted-foreground/40"}
-        >
-          {i < filled ? "●" : "○"}
-        </span>
-      ))}
-    </span>
+    <RatingDots
+      value={filled}
+      max={max}
+      label={label ?? `${filled}/${max}`}
+      className={className}
+    />
   );
 }

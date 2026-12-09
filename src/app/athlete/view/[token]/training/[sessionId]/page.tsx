@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const nl = await getMessages();
-  return { title: `${nl.portal.title} — ${nl.athlete.training.title}`, robots: { index: false, follow: false } };
+  return { title: `${nl.portal.title}, ${nl.athlete.training.title}`, robots: { index: false, follow: false } };
 }
 
 /** Old session links: the session now lives in the day flow of its date. */

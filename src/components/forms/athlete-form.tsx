@@ -1,14 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { type ReactNode, useActionState, useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Controller, useForm } from "react-hook-form";
+import { PrimaryButton, TextLink } from "@/components/ui/actions";
+import {
+  ErrorLine,
+  FieldInput,
+  FieldRow,
+  Fields,
+  FieldTextarea,
+  LongTextRow,
+} from "@/components/ui/form-rows";
+import { Group, groupClass } from "@/components/ui/grouped-list";
+import { SegmentedChoice } from "@/components/ui/segmented";
+import { CreateSheet, Dock } from "@/components/ui/side-sheet";
+import { Stepper } from "@/components/ui/stepper";
 import type { AthleteFormState } from "@/features/athletes/actions";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 type Values = {
   firstName: string;
@@ -32,7 +41,7 @@ const EMPTY: Values = {
   dateOfBirth: "",
   gender: "",
   beltRank: "",
-  yearsTraining: "",
+  yearsTraining: "0",
   yearsCompeting: "",
   heightCm: "",
   weightKg: "",
@@ -42,8 +51,12 @@ const EMPTY: Values = {
   isActive: true,
 };
 
-const selectClass =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+const toNumber = (v: string) => (v === "" ? null : Number(v));
+const toText = (n: number | null) => (n == null ? "" : String(n));
+const fill = (tpl: string, label: string) => tpl.replace("{label}", label);
+
+/** Text input that sits right-aligned and unfilled in its row, as the boards draw it. */
+const inlineInput = "bg-transparent px-0 text-right";
 
 export type AthleteFormProps = {
   action: (
@@ -55,6 +68,13 @@ export type AthleteFormProps = {
   submitLabel: string;
   /** Pre-formatted, read-only consent record line (parent-set; coach can't edit). */
   consentLine?: string;
+  /** Where cancel goes on the page layout. */
+  cancelHref?: string;
+  /**
+   * Render as the create sheet beside the athlete list (side panel from `md`,
+   * bottom sheet on the phone). Without it the form is a page form with a dock.
+   */
+  sheet?: { open: boolean; onOpenChange: (open: boolean) => void };
 };
 
 export function AthleteForm({
@@ -63,6 +83,8 @@ export function AthleteForm({
   athleteId,
   submitLabel,
   consentLine,
+  cancelHref,
+  sheet,
 }: AthleteFormProps) {
   const nl = useMessages();
   const [state, formAction, pending] = useActionState<
@@ -71,6 +93,7 @@ export function AthleteForm({
   >(action, { ok: false });
   const {
     register,
+    control,
     setError,
     formState: { errors },
   } = useForm<Values>({
@@ -87,108 +110,317 @@ export function AthleteForm({
 
   const f = nl.athlete.fields;
   const p = nl.athlete.privacy;
+  const t = nl.athlete.form;
+  const inSheet = sheet != null;
+  const formId = athleteId ? "edit-athlete" : "new-athlete";
+  // Ground boxes inside the white sheet, white groups on the ground of a page.
+  const box = inSheet ? "ground" : "surface";
+  const onBox = inSheet ? "surface" : "ground";
+  const headingAs = inSheet ? "h3" : "h2";
+  // The sheet's ground boxes use the compact 44px rows of the board from `md`.
+  const textRowClass = inSheet ? "md:min-h-11 md:px-3 md:py-0" : undefined;
+  const controlRowClass = inSheet ? "md:min-h-11 md:py-1 md:pr-1 md:pl-3" : undefined;
 
-  return (
-    <form action={formAction} className="flex flex-col gap-5" noValidate>
+  const invalid = (key: keyof Values) =>
+    errors[key]
+      ? { "aria-invalid": true as const, "aria-describedby": `athlete-${key}-error` }
+      : {};
+
+  const textRow = (
+    key: "firstName" | "lastName" | "beltRank",
+    label: string,
+    placeholder: string,
+  ) => (
+    <FieldRow
+      label={label}
+      htmlFor={`athlete-${key}`}
+      className={textRowClass}
+      error={errors[key]?.message}
+      errorId={`athlete-${key}-error`}
+    >
+      <FieldInput
+        id={`athlete-${key}`}
+        autoComplete="off"
+        placeholder={placeholder}
+        className={inlineInput}
+        {...invalid(key)}
+        {...register(key)}
+      />
+    </FieldRow>
+  );
+
+  const stepperRow = (
+    key: "yearsTraining" | "yearsCompeting" | "heightCm" | "weightKg",
+    label: string,
+    opts: {
+      min: number;
+      max: number;
+      start?: number;
+      clearable?: boolean;
+      emptyLabel?: string;
+      unit?: string;
+    },
+  ) => {
+    const unit = opts.unit;
+    return (
+    <FieldRow
+      label={label}
+      labelId={`athlete-${key}-label`}
+      control="auto"
+      className={controlRowClass}
+      error={errors[key]?.message}
+      errorId={`athlete-${key}-error`}
+    >
+      <Controller
+        name={key}
+        control={control}
+        render={({ field }) => (
+          <Stepper
+            name={key}
+            labelledBy={`athlete-${key}-label`}
+            value={toNumber(field.value)}
+            onChange={(n) => field.onChange(toText(n))}
+            min={opts.min}
+            max={opts.max}
+            start={opts.start}
+            clearable={opts.clearable}
+            emptyLabel={opts.emptyLabel}
+            emphasis={field.value !== ""}
+            format={unit ? (n) => unit.replace("{n}", String(n)) : undefined}
+            decrementLabel={fill(t.less, label)}
+            incrementLabel={fill(t.more, label)}
+            tone={onBox}
+          />
+        )}
+      />
+    </FieldRow>
+    );
+  };
+
+  const longText = (key: "notes" | "physicalNotes", label: string, placeholder: string) => {
+    const row = (
+      <LongTextRow
+        label={label}
+        htmlFor={`athlete-${key}`}
+        className={inSheet ? "px-0 py-0" : undefined}
+      >
+        <FieldTextarea
+          id={`athlete-${key}`}
+          rows={3}
+          placeholder={placeholder}
+          tone="ground"
+          {...register(key)}
+        />
+      </LongTextRow>
+    );
+    return inSheet ? row : <Fields>{row}</Fields>;
+  };
+
+  const body = (
+    <form
+      id={formId}
+      action={formAction}
+      noValidate
+      className={cn("flex flex-col", inSheet ? "gap-5" : "gap-3.5 md:gap-6")}
+    >
       {athleteId ? <input type="hidden" name="id" value={athleteId} /> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={f.firstName} error={errors.firstName?.message}>
-          <Input {...register("firstName")} />
-        </Field>
-        <Field label={f.lastName} error={errors.lastName?.message}>
-          <Input {...register("lastName")} />
-        </Field>
-        <Field label={f.dateOfBirth} error={errors.dateOfBirth?.message}>
-          <Input type="date" {...register("dateOfBirth")} />
-        </Field>
-        <Field label={f.gender} error={errors.gender?.message}>
-          <select className={selectClass} {...register("gender")}>
-            <option value="">—</option>
-            <option value="male">{nl.athlete.gender.male}</option>
-            <option value="female">{nl.athlete.gender.female}</option>
-          </select>
-        </Field>
-        <Field label={f.beltRank} error={errors.beltRank?.message}>
-          <Input {...register("beltRank")} />
-        </Field>
-        <Field label={f.yearsTraining} error={errors.yearsTraining?.message}>
-          <Input type="number" min={0} {...register("yearsTraining")} />
-        </Field>
-        <Field label={f.yearsCompeting}>
-          <Input type="number" min={0} {...register("yearsCompeting")} />
-        </Field>
-        <Field label={f.heightCm}>
-          <Input type="number" min={0} {...register("heightCm")} />
-        </Field>
-        <Field label={f.weightKg}>
-          <Input type="number" min={0} {...register("weightKg")} />
-        </Field>
-      </div>
+      {inSheet ? <p className="text-muted-foreground">{t.categoryHint}</p> : null}
 
-      <Field label={f.notes}>
-        <Textarea rows={3} {...register("notes")} />
-      </Field>
-      <Field label={f.physicalNotes}>
-        <Textarea rows={3} {...register("physicalNotes")} />
-      </Field>
+      <Group heading={t.person} as={headingAs} flush={inSheet}>
+        <Fields tone={box}>
+          {textRow("firstName", f.firstName, t.required)}
+          {textRow("lastName", f.lastName, t.required)}
+          <FieldRow
+            label={f.dateOfBirth}
+            htmlFor="athlete-dateOfBirth"
+            control="auto"
+            className={controlRowClass}
+            error={errors.dateOfBirth?.message}
+            errorId="athlete-dateOfBirth-error"
+          >
+            <FieldInput
+              id="athlete-dateOfBirth"
+              type="date"
+              tone={onBox}
+              className="w-auto tabular-nums md:h-9"
+              {...invalid("dateOfBirth")}
+              {...register("dateOfBirth")}
+            />
+          </FieldRow>
+          <FieldRow
+            label={f.gender}
+            labelId="athlete-gender-label"
+            control="auto"
+            className={controlRowClass}
+            error={errors.gender?.message}
+            errorId="athlete-gender-error"
+          >
+            <Controller
+              name="gender"
+              control={control}
+              render={({ field }) => (
+                <SegmentedChoice<"male" | "female">
+                  name="gender"
+                  labelledBy="athlete-gender-label"
+                  fill={false}
+                  value={field.value === "" ? null : field.value}
+                  onChange={field.onChange}
+                  options={[
+                    { value: "male", label: nl.athlete.gender.male },
+                    { value: "female", label: nl.athlete.gender.female },
+                  ]}
+                />
+              )}
+            />
+          </FieldRow>
+        </Fields>
+      </Group>
 
-      <fieldset className="flex flex-col gap-4 rounded-lg border border-border p-4">
-        <legend className="px-1 text-sm font-medium">{p.section}</legend>
-        <Field
-          label={p.contactEmail}
-          error={errors.contactEmail?.message}
-          hint={p.contactEmailHint}
-        >
-          <Input type="email" {...register("contactEmail")} />
-        </Field>
-        {/* Consent is parent-set (AVG) — shown read-only, never editable here. */}
-        <p className="text-xs text-muted-foreground">
-          {consentLine ?? p.consentNotGiven}
+      <Group heading={t.karate} as={headingAs} flush={inSheet}>
+        <Fields tone={box}>
+          {textRow("beltRank", f.beltRank, t.beltPlaceholder)}
+          {stepperRow("yearsTraining", f.yearsTraining, { min: 0, max: 99 })}
+          {stepperRow("yearsCompeting", f.yearsCompeting, {
+            min: 0,
+            max: 99,
+            start: 1,
+            clearable: true,
+            emptyLabel: t.none,
+          })}
+        </Fields>
+      </Group>
+
+      <Group heading={t.physical} as={headingAs} flush={inSheet}>
+        <Fields tone={box}>
+          {stepperRow("heightCm", nl.athlete.overview.height, {
+            min: 1,
+            max: 300,
+            start: 150,
+            clearable: true,
+            emptyLabel: t.unknown,
+            unit: t.cm,
+          })}
+          {stepperRow("weightKg", nl.athlete.overview.weight, {
+            min: 1,
+            max: 300,
+            start: 40,
+            clearable: true,
+            emptyLabel: t.unknown,
+            unit: t.kg,
+          })}
+        </Fields>
+      </Group>
+
+      {longText("notes", f.notes, t.optional)}
+      {longText("physicalNotes", f.physicalNotes, t.physicalPlaceholder)}
+
+      <Group heading={p.section} as={headingAs} flush={inSheet}>
+        <Fields tone={box}>
+          <FieldRow
+            label={p.contactEmail}
+            htmlFor="athlete-contactEmail"
+            className={textRowClass}
+            error={errors.contactEmail?.message}
+            errorId="athlete-contactEmail-error"
+          >
+            <FieldInput
+              id="athlete-contactEmail"
+              type="email"
+              autoComplete="off"
+              placeholder={t.optional}
+              className={inlineInput}
+              {...invalid("contactEmail")}
+              {...register("contactEmail")}
+            />
+          </FieldRow>
+        </Fields>
+        {/* Consent is parent-set (AVG): shown read-only, never editable here. */}
+        <p className={cn("pt-1.5 text-[13px] leading-[18px] text-muted-foreground", !inSheet && "px-4")}>
+          {p.contactEmailHint} {consentLine ?? p.consentNotGiven}
         </p>
-      </fieldset>
+      </Group>
 
-      <label className="flex w-fit items-center gap-2 text-sm">
-        <input type="checkbox" {...register("isActive")} />
-        {f.isActive}
-      </label>
+      <ActiveToggle tone={box} label={f.isActive}>
+        <input type="checkbox" className="peer sr-only" {...register("isActive")} />
+      </ActiveToggle>
 
-      {state.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
-      ) : null}
+      <ErrorLine alert>{state.message}</ErrorLine>
+    </form>
+  );
 
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? nl.common.loading : submitLabel}
-        </Button>
-        <Link
-          href={athleteId ? `/athletes/${athleteId}` : "/athletes"}
-          className={buttonVariants({ variant: "outline" })}
+  if (sheet) {
+    return (
+      <CreateSheet
+        label={nl.athlete.new}
+        title={nl.athlete.new}
+        formId={formId}
+        submitLabel={pending ? nl.common.loading : submitLabel}
+        cancelLabel={nl.common.cancel}
+        pending={pending}
+        open={sheet.open}
+        onOpenChange={sheet.onOpenChange}
+      >
+        {body}
+      </CreateSheet>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5 md:gap-6">
+      {body}
+      <Dock>
+        <TextLink
+          href={cancelHref ?? (athleteId ? `/athletes/${athleteId}` : "/athletes")}
+          className="max-md:self-center md:mr-auto"
         >
           {nl.common.cancel}
-        </Link>
-      </div>
-    </form>
+        </TextLink>
+        <PrimaryButton form={formId} disabled={pending}>
+          {pending ? nl.common.loading : submitLabel}
+        </PrimaryButton>
+      </Dock>
+    </div>
   );
 }
 
-function Field({
+/** "Actief" as a round check in its own box; the checkbox inside keeps the form field. */
+function ActiveToggle({
+  tone,
   label,
-  error,
-  hint,
   children,
 }: {
+  tone: "surface" | "ground";
   label: string;
-  error?: string;
-  hint?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label>{label}</Label>
+    <label
+      className={groupClass(
+        tone,
+        cn(
+          "min-h-[52px] cursor-pointer flex-row items-center gap-2.5 overflow-visible px-4 text-[17px] leading-[22px] md:min-h-11 md:text-[15px] md:leading-5",
+          "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foreground",
+        ),
+      )}
+    >
       {children}
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </div>
+      <span
+        aria-hidden
+        className="flex size-[22px] flex-none items-center justify-center rounded-full text-primary-foreground ring-2 ring-chevron ring-inset peer-checked:bg-primary peer-checked:ring-primary [&>svg]:invisible peer-checked:[&>svg]:visible"
+      >
+        <svg width="12" height="12" viewBox="0 0 20 20">
+          <path
+            d="M4 10.5l4 4 8-9"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      {label}
+    </label>
   );
 }

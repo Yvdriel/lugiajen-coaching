@@ -1,86 +1,128 @@
-import Link from "next/link";
+import { ShareLinkButton } from "@/components/athletes/share-link-button";
+import { AthleteShell, type AthleteShellAthlete } from "@/components/layout/athlete-shell";
 import { AgendaList } from "@/components/training/agenda-list";
-import { KataProgressChart } from "@/components/training/kata-progress-chart";
-import { LoadStrip } from "@/components/training/load-strip";
 import { PrintButton } from "@/components/training/print-button";
-import { TimingPivot } from "@/components/training/timing-pivot";
-import { WeekNav } from "@/components/training/week-nav";
+import { ProgressView } from "@/components/training/progress-view";
+import type { TrainingAction } from "@/components/training/session-controls";
+import type { Reader } from "@/components/training/session-view";
 import { WeekView } from "@/components/training/week-view";
+import { PillLink } from "@/components/ui/actions";
+import { BackLink, PageHeader } from "@/components/ui/screen";
+import { SegmentedNav } from "@/components/ui/segmented";
+import { fill } from "@/features/training/day-view";
 import type { TrainingPageData, TrainingView } from "@/features/training/page-data";
 import { getMessages } from "@/i18n/server";
 import { cn } from "@/lib/utils";
 
-/** Body shared by the coach and portal training routes: view switcher + one view. */
-export async function TrainingPage({
-  athleteId,
-  data,
-  basePath,
-  mode,
-}: {
-  athleteId: string;
-  data: TrainingPageData;
-  basePath: string;
-  mode: "coach" | "public";
-}) {
+type Props = { data: TrainingPageData; basePath: string } & (
+  | {
+      mode: "coach";
+      athlete: AthleteShellAthlete & { viewToken: string };
+      action: TrainingAction;
+      newCardKata: string | null;
+    }
+  | { mode: "public"; athleteId: string; firstName: string; backHref: string }
+);
+
+/**
+ * Body shared by the coach and portal training routes: the header (the athlete shell
+ * for the coach, a back link to the day flow in the portal), the Week / Agenda /
+ * Voortgang switch, and one view. `data-training` makes the page print as the week sheet.
+ */
+export async function TrainingPage(props: Props) {
+  const { data, basePath, mode } = props;
   const nl = await getMessages();
   const t = nl.athlete.training;
-  const hrefFor = (id: string) => `${basePath}/${id}`;
+  const x = t.screen;
   const views: TrainingView[] = ["week", "agenda", "progress"];
+  const athleteId = props.mode === "coach" ? props.athlete.id : props.athleteId;
+  const reader: Reader = {
+    mode,
+    firstName: props.mode === "coach" ? props.athlete.firstName : props.firstName,
+  };
+  const action = props.mode === "coach" ? props.action : undefined;
+
+  const header =
+    props.mode === "coach" ? (
+      <AthleteShell
+        athlete={props.athlete}
+        tab="training"
+        actions={
+          <>
+            <ShareLinkButton token={props.athlete.viewToken} />
+            {props.newCardKata ? (
+              <PillLink href={`/athletes/${props.athlete.id}/kata/${props.newCardKata}/score`}>
+                {nl.scoring.newCard}
+              </PillLink>
+            ) : null}
+          </>
+        }
+      />
+    ) : (
+      <div className="flex flex-col gap-1">
+        <BackLink href={props.backHref} className="print-hide">
+          {x.backToDay}
+        </BackLink>
+        <PageHeader title={t.title} />
+      </div>
+    );
+
+  const viewBar = (
+    <>
+      <SegmentedNav
+        size="sm"
+        label={x.viewsLabel}
+        items={views.map((v) => ({
+          href: `${basePath}?view=${v}${v === "week" ? `&week=${data.weekStart}` : ""}`,
+          label: t.views[v],
+          current: data.view === v,
+        }))}
+      />
+      {data.view === "week" ? <PrintButton /> : null}
+    </>
+  );
+
+  const planLine = data.plan
+    ? data.planWeek
+      ? fill(x.planLine, { plan: data.plan.name, index: data.planWeek.index, character: data.planWeek.character })
+      : fill(x.planOnly, { plan: data.plan.name })
+    : `${t.noPlan}.`;
 
   return (
-    <div data-training className="flex flex-col gap-5">
-      <nav className="print-hide flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg bg-muted p-[3px]">
-          {views.map((v) => (
-            <Link
-              key={v}
-              href={`${basePath}?view=${v}${v === "week" ? `&week=${data.weekStart}` : ""}`}
-              className={cn(
-                "rounded-md px-3 py-1 text-sm font-medium",
-                data.view === v ? "bg-background shadow-sm" : "text-muted-foreground",
-              )}
-            >
-              {t.views[v]}
-            </Link>
-          ))}
-        </div>
-        {data.view === "week" ? <PrintButton /> : null}
-      </nav>
-
+    <div data-training className={cn("text-[15px] leading-5", mode === "public" && "mx-auto w-full max-w-[1400px]")}>
       {data.view === "week" ? (
-        <>
-          <WeekNav basePath={basePath} weekStart={data.weekStart} today={data.today} />
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            {data.plan
-              ? `${data.plan.name}${data.planWeek ? ` · ${t.planWeek} ${data.planWeek.index} · ${data.planWeek.character}` : ""}`
-              : t.noPlan}
-          </p>
-          <div className="print-hide">
-            <LoadStrip weeks={data.strip} weekStart={data.weekStart} />
-          </div>
-          <WeekView grid={data.grid} planWeek={data.planWeek} today={data.today} mode={mode} basePath={basePath} />
-        </>
+        <WeekView
+          key={data.weekStart}
+          header={header}
+          views={viewBar}
+          planLine={planLine}
+          grid={data.grid}
+          today={data.today}
+          basePath={basePath}
+          athleteId={athleteId}
+          reader={reader}
+          action={action}
+          printTitle={props.mode === "coach" ? `${props.athlete.firstName} ${props.athlete.lastName}` : props.firstName}
+        />
       ) : null}
 
       {data.view === "agenda" && data.agenda ? (
-        <AgendaList upcoming={data.agenda.upcoming} past={data.agenda.past} hrefFor={hrefFor} />
+        <AgendaList
+          header={header}
+          views={viewBar}
+          planLine={planLine}
+          upcoming={data.agenda.upcoming}
+          past={data.agenda.past}
+          today={data.today}
+          basePath={basePath}
+          athleteId={athleteId}
+          reader={reader}
+          action={action}
+        />
       ) : null}
 
       {data.view === "progress" && data.progress ? (
-        <div className="flex flex-col gap-8">
-          <section className="flex flex-col gap-4">
-            <h2 className="font-heading text-base font-semibold">{t.progress.loadPerWeek}</h2>
-            {data.progress.kata.map((k) => (
-              <KataProgressChart key={k.kataId} kata={k} />
-            ))}
-          </section>
-          <TimingPivot
-            athleteId={athleteId}
-            repertoire={data.progress.repertoire.map((r) => ({ kataId: r.kataId, kataName: r.kataName, splits: r.splits }))}
-            timings={data.progress.timings}
-            mode={mode}
-          />
-        </div>
+        <ProgressView header={header} views={viewBar} data={data} athleteId={athleteId} mode={mode} />
       ) : null}
     </div>
   );

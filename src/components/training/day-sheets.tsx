@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 // root and every sheet carry the same variables.
 export const DAY_VARS = "[--day-fill:#f2f2f7] [--day-muted:#5b5b60] [--day-done:#1a7f37]";
 export const FOCUS =
-  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+  "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-foreground";
 const MUTED = "text-[15px] leading-5 text-(color:--day-muted)";
 
 /** Leading cancel, centred title, trailing confirm. */

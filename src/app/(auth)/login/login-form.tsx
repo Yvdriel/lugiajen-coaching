@@ -1,16 +1,21 @@
 "use client";
 
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { useActionState, useEffect } from "react";
+import { startTransition, useActionState, useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PrimaryButton } from "@/components/ui/actions";
+import { ErrorLine, FieldInput } from "@/components/ui/form-rows";
 import { useMessages } from "@/i18n/client";
 import { loginAction, type LoginState } from "./actions";
 import { loginSchema, type LoginInput } from "./schema";
 
 const initialState: LoginState = { ok: false };
+
+const labelClass =
+  "text-[17px] leading-[22px] font-semibold max-md:px-4 md:text-[15px] md:leading-5";
+// White 52px field on the phone's ground, ground 44px field inside the desktop card.
+const inputClass = "h-[52px] rounded-[14px] px-4 md:h-11 md:rounded-xl md:bg-ground md:px-3";
+const errorClass = "text-[13px] leading-[18px] max-md:px-4";
 
 export function LoginForm() {
   const nl = useMessages();
@@ -34,40 +39,63 @@ export function LoginForm() {
   }, [state, setError]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" noValidate>
+    <form
+      action={formAction}
+      // Submit by hand so a failed attempt keeps the typed e-mail address (a form
+      // action resets the form after it runs).
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+      className="flex flex-col gap-4"
+      noValidate
+    >
       <div className="flex flex-col gap-2">
-        <Label htmlFor="email">{nl.auth.email}</Label>
-        <Input
+        <label htmlFor="email" className={labelClass}>
+          {nl.auth.email}
+        </label>
+        <FieldInput
           id="email"
           type="email"
           autoComplete="email"
+          tone="surface"
+          className={inputClass}
+          aria-invalid={errors.email ? true : undefined}
+          aria-describedby={errors.email ? "email-error" : undefined}
           {...register("email")}
         />
-        {errors.email && (
-          <p className="text-sm text-destructive">{errors.email.message}</p>
-        )}
+        <ErrorLine id="email-error" className={errorClass}>
+          {errors.email?.message}
+        </ErrorLine>
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor="password">{nl.auth.password}</Label>
-        <Input
+        <label htmlFor="password" className={labelClass}>
+          {nl.auth.password}
+        </label>
+        <FieldInput
           id="password"
           type="password"
           autoComplete="current-password"
+          tone="surface"
+          className={inputClass}
+          aria-invalid={errors.password ? true : undefined}
+          aria-describedby={errors.password ? "password-error" : undefined}
           {...register("password")}
         />
-        {errors.password && (
-          <p className="text-sm text-destructive">{errors.password.message}</p>
-        )}
+        <ErrorLine id="password-error" className={errorClass}>
+          {errors.password?.message}
+        </ErrorLine>
       </div>
 
-      {state.message && (
-        <p className="text-sm text-destructive">{state.message}</p>
-      )}
+      <ErrorLine alert className="max-md:px-4">
+        {state.message}
+      </ErrorLine>
 
-      <Button type="submit" disabled={pending}>
+      <PrimaryButton disabled={pending} className="mt-2 md:w-full">
         {pending ? nl.common.loading : nl.auth.signIn}
-      </Button>
+      </PrimaryButton>
     </form>
   );
 }

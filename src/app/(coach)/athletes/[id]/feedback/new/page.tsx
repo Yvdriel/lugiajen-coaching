@@ -1,12 +1,19 @@
-import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
+import { ShareLinkButton } from "@/components/athletes/share-link-button";
 import { FeedbackFormCadet } from "@/components/forms/feedback-form-cadet";
 import { FeedbackFormJunior } from "@/components/forms/feedback-form-junior";
 import { FeedbackFormSenior } from "@/components/forms/feedback-form-senior";
 import { FeedbackFormU12 } from "@/components/forms/feedback-form-u12";
 import { PrepareChoice } from "@/components/forms/prepare-choice";
-import { buttonVariants } from "@/components/ui/button";
+import { AthleteShell } from "@/components/layout/athlete-shell";
+import { athleteTabHref } from "@/components/layout/athlete-tabs";
+import { PillLink } from "@/components/ui/actions";
+import { FieldRow, Fields } from "@/components/ui/form-rows";
+import { Group } from "@/components/ui/grouped-list";
+import { SHEET_ROOM } from "@/components/ui/panel";
+import { BackLink, Screen, ScreenMain, SectionTitle } from "@/components/ui/screen";
+import { SegmentedNav } from "@/components/ui/segmented";
 import { createFeedback } from "@/features/feedback/actions";
 import {
   currentSeason,
@@ -19,7 +26,7 @@ import {
   blankFeedbackValues,
   kataRatingValues,
 } from "@/features/feedback/values";
-import { calculateAge } from "@/lib/categories";
+import { calculateAge, getCategories } from "@/lib/categories";
 import { getAthleteById } from "@/lib/queries/athletes";
 import { getAthleteKata } from "@/lib/queries/kata";
 import { getMessages } from "@/i18n/server";
@@ -32,6 +39,7 @@ export default async function NewFeedbackPage({
   searchParams: Promise<{ type?: string; prepare?: string }>;
 }) {
   const nl = await getMessages();
+  const f = nl.feedback;
   const { id } = await params;
   const { type, prepare } = await searchParams;
   const [a, kata] = await Promise.all([
@@ -50,6 +58,89 @@ export default async function NewFeedbackPage({
   // Review panel only renders on the in-person form (the prepared flow reviews via
   // the athlete prepare link first). No current meeting yet → pass null.
   const review = showChoice ? undefined : await loadReview(a.id, null);
+
+  const conversationsHref = athleteTabHref(a.id, "conversations");
+  const athlete = {
+    ...a,
+    age,
+    categories: getCategories(new Date(a.dateOfBirth)),
+  };
+
+  const header = (
+    <>
+      <AthleteShell
+        athlete={athlete}
+        tab="conversations"
+        back={{ href: conversationsHref, label: nl.nav.athleteTabs.conversations }}
+        phoneTabs={false}
+        actions={
+          <>
+            <ShareLinkButton token={a.viewToken} />
+            {repertoire[0] ? (
+              <PillLink href={`/athletes/${a.id}/kata/${repertoire[0].kataId}/score` as Route}>
+                {nl.scoring.newCard}
+              </PillLink>
+            ) : null}
+          </>
+        }
+      />
+      <div className="flex flex-col gap-2">
+        <BackLink href={conversationsHref} className="max-md:hidden">
+          {f.form.backToConversations}
+        </BackLink>
+        <SectionTitle
+          size="sheet"
+          title={f.new}
+          description={f.form.templates[formType]}
+          className="max-md:px-4 max-md:pt-1.5"
+        />
+      </div>
+    </>
+  );
+
+  const templateChoice = (
+    <SegmentedNav
+      label={f.template}
+      size="sm"
+      items={FORM_TYPES.map((t) => ({
+        href: showChoice
+          ? `/athletes/${a.id}/feedback/new?type=${t}`
+          : `/athletes/${a.id}/feedback/new?type=${t}&prepare=0`,
+        label: f.form.templates[t],
+        current: formType === t,
+      }))}
+    />
+  );
+
+  if (showChoice) {
+    return (
+      <Screen>
+        {/* No side sheet here: from `lg` the column keeps the room a `SidePanel` takes
+            (340 or 360px plus its 16px margin), so the header pills line up with the
+            other athlete screens; the rows keep the form width of the edit page. */}
+        <ScreenMain className={SHEET_ROOM}>
+          {header}
+          <div className="flex w-full max-w-2xl flex-col gap-3.5 md:gap-6">
+            <Group heading={f.form.thisMeeting}>
+              <Fields>
+                <FieldRow label={f.template} control="auto">
+                  {templateChoice}
+                </FieldRow>
+              </Fields>
+            </Group>
+            <PrepareChoice
+              athleteId={a.id}
+              formType={formType}
+              inPersonHref={
+                `/athletes/${a.id}/feedback/new?type=${formType}&prepare=0` as Route
+              }
+            />
+          </div>
+        </ScreenMain>
+      </Screen>
+    );
+  }
+
   const props = {
     athleteId: a.id,
     defaultValues: {
@@ -58,59 +149,18 @@ export default async function NewFeedbackPage({
     },
     review,
     action: createFeedback,
-    submitLabel: nl.feedback.save,
+    submitLabel: f.save,
+    header,
+    templateChoice,
   };
 
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6 md:p-8">
-      <div className="flex flex-col gap-2">
-        <Link
-          href={`/athletes/${a.id}?tab=feedback`}
-          className={`${buttonVariants({ variant: "ghost", size: "sm" })} w-fit px-0`}
-        >
-          ← {a.firstName} {a.lastName}
-        </Link>
-        <h1 className="font-heading text-2xl font-semibold">
-          {nl.feedback.new}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">{nl.feedback.template}:</span>
-          {FORM_TYPES.map((t) => (
-            <Link
-              key={t}
-              href={
-                (showChoice
-                  ? `/athletes/${a.id}/feedback/new?type=${t}`
-                  : `/athletes/${a.id}/feedback/new?type=${t}&prepare=0`) as Route
-              }
-              className={buttonVariants({
-                variant: formType === t ? "default" : "outline",
-                size: "sm",
-              })}
-            >
-              {t}
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {showChoice ? (
-        <PrepareChoice
-          athleteId={a.id}
-          formType={formType}
-          inPersonHref={
-            `/athletes/${a.id}/feedback/new?type=${formType}&prepare=0` as Route
-          }
-        />
-      ) : formType === "U12" ? (
-        <FeedbackFormU12 {...props} />
-      ) : formType === "CADET" ? (
-        <FeedbackFormCadet {...props} repertoire={repertoire} />
-      ) : formType === "JUNIOR" ? (
-        <FeedbackFormJunior {...props} repertoire={repertoire} />
-      ) : (
-        <FeedbackFormSenior {...props} repertoire={repertoire} />
-      )}
-    </div>
+  return formType === "U12" ? (
+    <FeedbackFormU12 {...props} repertoire={repertoire} />
+  ) : formType === "CADET" ? (
+    <FeedbackFormCadet {...props} repertoire={repertoire} />
+  ) : formType === "JUNIOR" ? (
+    <FeedbackFormJunior {...props} repertoire={repertoire} />
+  ) : (
+    <FeedbackFormSenior {...props} repertoire={repertoire} />
   );
 }

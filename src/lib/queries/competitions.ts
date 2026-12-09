@@ -20,9 +20,21 @@ const countExpr = sql<number>`count(*)::int`;
 export type CompetitionRow = typeof competitions.$inferSelect;
 export type CompetitionEntry = typeof competitionEntries.$inferSelect;
 
-export type CompetitionListItem = CompetitionRow & { entryCount: number };
+/** One placed entry of a competition, for the list row ("Sam 3e, U21"). */
+export type ListPlacement = {
+  athleteId: string;
+  firstName: string;
+  place: number;
+  category: string;
+};
 
-/** All competitions, newest first, with their entry counts. */
+export type CompetitionListItem = CompetitionRow & {
+  entryCount: number;
+  /** Entries with a placement, best first. */
+  placements: ListPlacement[];
+};
+
+/** All competitions, newest first, with their entry counts and placements. */
 export async function getCompetitionsList(): Promise<CompetitionListItem[]> {
   const [rows, counts] = await Promise.all([
     db.select().from(competitions).orderBy(desc(competitions.date)),
@@ -30,12 +42,24 @@ export async function getCompetitionsList(): Promise<CompetitionListItem[]> {
       .select({
         competitionId: competitionEntries.competitionId,
         n: countExpr,
+        placements: sql<ListPlacement[] | null>`json_agg(json_build_object(
+          'athleteId', ${athletes.id},
+          'firstName', ${athletes.firstName},
+          'place', ${competitionEntries.resultPlacement},
+          'category', ${competitionEntries.category}
+        ) order by ${competitionEntries.resultPlacement}, ${athletes.firstName})
+        filter (where ${competitionEntries.resultPlacement} is not null)`,
       })
       .from(competitionEntries)
+      .innerJoin(athletes, eq(competitionEntries.athleteId, athletes.id))
       .groupBy(competitionEntries.competitionId),
   ]);
-  const countMap = new Map(counts.map((c) => [c.competitionId, c.n]));
-  return rows.map((c) => ({ ...c, entryCount: countMap.get(c.id) ?? 0 }));
+  const byId = new Map(counts.map((c) => [c.competitionId, c]));
+  return rows.map((c) => ({
+    ...c,
+    entryCount: byId.get(c.id)?.n ?? 0,
+    placements: byId.get(c.id)?.placements ?? [],
+  }));
 }
 
 export async function getCompetitionById(

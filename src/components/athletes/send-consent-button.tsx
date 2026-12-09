@@ -1,28 +1,30 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PrimaryButton, TextButton } from "@/components/ui/actions";
+import { ErrorLine, FieldInput, StatusLine } from "@/components/ui/form-rows";
 import {
   type AthleteFormState,
   sendConsentEmail,
 } from "@/features/athletes/actions";
 import { useMessages } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 /**
  * Coach affordance: request parental consent by email. With a contact email on
  * file it submits directly; without one it opens a native `<dialog>` to capture the
- * parent's email first. The coach never sets consent — this only sends the link.
+ * parent's email first. The coach never sets consent: this only sends the link.
  */
 export function SendConsentButton({
   athleteId,
   hasEmail,
   resend = false,
+  className,
 }: {
   athleteId: string;
   hasEmail: boolean;
   resend?: boolean;
+  className?: string;
 }) {
   const nl = useMessages();
   const p = nl.athlete.privacy;
@@ -32,34 +34,27 @@ export function SendConsentButton({
   >(sendConsentEmail, { ok: false });
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  // Close the dialog once the send succeeds.
   useEffect(() => {
     if (state.ok) dialogRef.current?.close();
   }, [state.ok]);
 
   const label = resend ? p.consentResend : p.sendConsentEmail;
   const message = state.message ? (
-    <p
-      className={`text-sm ${state.ok ? "text-muted-foreground" : "text-destructive"}`}
-    >
-      {state.message}
-    </p>
+    state.ok ? (
+      <StatusLine>{state.message}</StatusLine>
+    ) : (
+      <ErrorLine alert>{state.message}</ErrorLine>
+    )
   ) : null;
 
   if (hasEmail) {
     return (
-      <div className="flex flex-col gap-1">
+      <div className={cn("flex flex-col gap-1", className)}>
         <form action={formAction}>
           <input type="hidden" name="athleteId" value={athleteId} />
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            disabled={pending}
-            className="w-fit"
-          >
+          <TextButton type="submit" disabled={pending}>
             {label}
-          </Button>
+          </TextButton>
         </form>
         {message}
       </div>
@@ -67,46 +62,48 @@ export function SendConsentButton({
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="w-fit"
-        onClick={() => dialogRef.current?.showModal()}
-      >
+    <div className={cn("flex flex-col gap-1", className)}>
+      <TextButton onClick={() => dialogRef.current?.showModal()} className="self-start">
         {label}
-      </Button>
+      </TextButton>
       {message}
       <dialog
         ref={dialogRef}
-        className="fixed inset-0 m-auto h-fit w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/40"
+        aria-labelledby="consent-dialog-title"
+        className="fixed inset-0 m-auto h-fit w-[22rem] max-w-[calc(100vw-2rem)] rounded-3xl border-0 bg-card p-0 text-[15px] leading-5 text-foreground backdrop:bg-foreground/40"
       >
-        <form action={formAction} className="flex flex-col gap-3 p-5">
+        <form action={formAction} className="flex flex-col gap-4 px-5 py-6">
           <input type="hidden" name="athleteId" value={athleteId} />
-          <h2 className="text-sm font-semibold">{p.consentDialogTitle}</h2>
-          <p className="text-xs text-muted-foreground">{p.consentDialogHint}</p>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="consent-email">{p.consentEmailLabel}</Label>
-            <Input id="consent-email" name="email" type="email" required />
-            {state.fieldErrors?.email ? (
-              <p className="text-sm text-destructive">
-                {state.fieldErrors.email}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => dialogRef.current?.close()}
+          <div className="flex flex-col gap-1">
+            <h2
+              id="consent-dialog-title"
+              className="text-[22px] leading-7 font-bold tracking-[-0.01em]"
             >
+              {p.consentDialogTitle}
+            </h2>
+            <p className="text-muted-foreground">{p.consentDialogHint}</p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="consent-email" className="font-semibold">
+              {p.consentEmailLabel}
+            </label>
+            <FieldInput
+              id="consent-email"
+              name="email"
+              type="email"
+              required
+              aria-invalid={state.fieldErrors?.email ? true : undefined}
+              aria-describedby={state.fieldErrors?.email ? "consent-email-error" : undefined}
+            />
+            <ErrorLine id="consent-email-error">{state.fieldErrors?.email}</ErrorLine>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <TextButton onClick={() => dialogRef.current?.close()} className="mr-auto">
               {nl.common.cancel}
-            </Button>
-            <Button type="submit" size="sm" disabled={pending}>
+            </TextButton>
+            <PrimaryButton size="pill" disabled={pending}>
               {p.consentSend}
-            </Button>
+            </PrimaryButton>
           </div>
         </form>
       </dialog>

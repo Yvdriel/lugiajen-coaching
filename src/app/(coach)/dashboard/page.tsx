@@ -1,116 +1,249 @@
-import Link from "next/link";
+import { fill, shortDate } from "@/components/athletes/athletes-format";
 import { AthleteCard } from "@/components/display/athlete-card";
-import { buttonVariants } from "@/components/ui/button";
 import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  LoggedThisWeekGroup,
+  ThisWeekGroup,
+  TrainingTodayGroup,
+  weekSentence,
+} from "@/components/display/team-week";
+import { athleteTabHref } from "@/components/layout/athlete-tabs";
+import { PillLink, PlusIcon, TextLink } from "@/components/ui/actions";
+import { EmptyLine, Group, List, Row } from "@/components/ui/grouped-list";
+import { PageHeader, Screen, ScreenMain } from "@/components/ui/screen";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
+import {
+  getCompetitionEntries,
+  getCompetitionsList,
+} from "@/lib/queries/competitions";
 import {
   getAthleteCards,
   getDashboardStats,
   getRecentActivity,
 } from "@/lib/queries/dashboard";
+import { getTeamWeek } from "@/lib/queries/dashboard-training";
+
+const UPCOMING_SHOWN = 3;
+/** "Laatste gesprek" shows the athletes waiting longest; the rest is one row away. */
+const MEETINGS_SHOWN = 5;
+/** Enough recent activity to end the right column near the end of the week sheet. */
+const ACTIVITY_SHOWN = 5;
 
 export default async function DashboardPage() {
-  const [stats, cards, activity, nl, locale] = await Promise.all([
-    getDashboardStats(),
-    getAthleteCards(),
-    getRecentActivity(),
-    getMessages(),
-    getLocale(),
-  ]);
+  const [stats, cards, activity, competitions, week, nl, locale] =
+    await Promise.all([
+      getDashboardStats(),
+      getAthleteCards(),
+      getRecentActivity(ACTIVITY_SHOWN),
+      getCompetitionsList(),
+      getTeamWeek(),
+      getMessages(),
+      getLocale(),
+    ]);
   const d = nl.dashboard;
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+
+  const upcoming = competitions
+    .filter((c) => c.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, UPCOMING_SHOWN);
+  const lastPast = competitions.find((c) => c.date < today) ?? null;
+  const lastEntries = lastPast ? await getCompetitionEntries(lastPast.id) : [];
+  const best = lastEntries
+    .filter((e) => e.entry.resultPlacement != null)
+    .sort(
+      (a, b) => (a.entry.resultPlacement ?? 0) - (b.entry.resultPlacement ?? 0),
+    )[0];
+
+  const participants = (n: number) =>
+    n === 1 ? d.oneParticipant : fill(d.participants, { n });
+  const competitionMeta = (c: {
+    date: string;
+    competitionType: keyof typeof nl.competition.types;
+  }) =>
+    `${shortDate(c.date, locale, "long", now)}, ${nl.competition.types[c.competitionType].toLocaleLowerCase(locale)}`;
+
+  // Longest ago first; athletes without a gesprek lead.
+  const meetings = [...cards].sort((a, b) => {
+    if (a.lastFeedbackDate === b.lastFeedbackDate) {
+      return `${a.firstName} ${a.lastName}`.localeCompare(
+        `${b.firstName} ${b.lastName}`,
+        locale,
+      );
+    }
+    if (a.lastFeedbackDate == null) return -1;
+    if (b.lastFeedbackDate == null) return 1;
+    return a.lastFeedbackDate.localeCompare(b.lastFeedbackDate);
+  });
+  const meetingsShown = meetings.slice(0, MEETINGS_SHOWN);
+  const allAthletesHref =
+    stats.activeAthletes === stats.totalAthletes
+      ? "/athletes"
+      : "/athletes?active=active";
+
+  const dateLine = formatDate(now, locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  const athletesLine =
+    stats.activeAthletes === stats.totalAthletes
+      ? fill(d.allActive, { n: stats.totalAthletes })
+      : fill(d.someActive, {
+          active: stats.activeAthletes,
+          total: stats.totalAthletes,
+        });
+  const trainingLine = weekSentence(week, nl, locale);
+  const anyTraining = week.athletes.some((a) => a.hasPlan);
+  const competitionsLine =
+    stats.upcomingCompetitions === 0
+      ? d.noCompetitionPlanned
+      : stats.upcomingCompetitions === 1
+        ? d.oneCompetitionPlanned
+        : fill(d.competitionsPlanned, { n: stats.upcomingCompetitions });
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6 md:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold">{d.title}</h1>
-          <p className="text-sm text-muted-foreground">{d.subtitle}</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/athletes/new" className={buttonVariants()}>
-            {nl.athlete.new}
-          </Link>
-          <Link
-            href="/competitions/new"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            {nl.competition.new}
-          </Link>
-        </div>
-      </header>
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        <StatCard label={d.activeAthletes} value={stats.activeAthletes} />
-        <StatCard
-          label={d.upcomingCompetitions}
-          value={stats.upcomingCompetitions}
+    <Screen>
+      <ScreenMain>
+        <PageHeader
+          caption={
+            dateLine.charAt(0).toLocaleUpperCase(locale) + dateLine.slice(1)
+          }
+          title={nl.nav.today}
+          description={trainingLine ?? `${athletesLine} ${competitionsLine}.`}
+          actions={
+            <>
+              <PillLink href="/competitions/new">
+                <PlusIcon />
+                {nl.competition.new}
+              </PillLink>
+              <PillLink href="/athletes/new">
+                <PlusIcon />
+                {nl.athlete.new}
+              </PillLink>
+            </>
+          }
         />
-        <StatCard label={d.totalAthletes} value={stats.totalAthletes} />
-      </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-lg font-medium">{d.athletes}</h2>
-        {cards.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{d.noAthletes}</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((a) => (
-              <Link key={a.id} href={`/athletes/${a.id}`} className="block">
-                <AthleteCard
-                  firstName={a.firstName}
-                  lastName={a.lastName}
-                  age={a.age}
-                  beltRank={a.beltRank}
-                  categories={a.categories}
-                />
-              </Link>
-            ))}
+        <div className="flex flex-col gap-3.5 md:flex-row md:flex-wrap md:items-start md:gap-6">
+          <div className="contents md:flex md:min-w-0 md:flex-[999_1_520px] md:flex-col md:gap-6">
+            {anyTraining ? <LoggedThisWeekGroup week={week} /> : null}
+            <ThisWeekGroup week={week} />
           </div>
-        )}
-      </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-lg font-medium">{d.recentActivity}</h2>
-        {activity.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{d.noActivity}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-            {activity.map((item, i) => (
-              <li
-                key={i}
-                className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-              >
-                <div>
-                  <span className="font-medium">{item.athleteName}</span>
-                  <span className="text-muted-foreground"> — {item.label}</span>
-                </div>
-                <time className="shrink-0 text-xs text-muted-foreground">
-                  {formatDate(item.date, locale)}
-                </time>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}
+          <div className="contents md:flex md:min-w-0 md:flex-[1_1_320px] md:flex-col md:gap-6">
+            {/* On the phone Vandaag opens with who trains today. */}
+            <TrainingTodayGroup week={week} className="max-md:order-first" />
 
-function StatCard({ label, value }: { label: string; value: number }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle>
-          <span className="font-heading text-3xl">{value}</span>
-        </CardTitle>
-      </CardHeader>
-    </Card>
+            <Group heading={nl.competition.title}>
+              <List>
+                {upcoming.length === 0 ? (
+                  <Row
+                    label={
+                      <span className="text-muted-foreground">
+                        {d.noCompetitionPlanned}
+                      </span>
+                    }
+                    trailing={
+                      <TextLink
+                        href="/competitions/new"
+                        className="px-2 max-md:text-[17px] md:px-0"
+                      >
+                        {d.add}
+                      </TextLink>
+                    }
+                    chevron={false}
+                    className="max-md:py-1 max-md:pr-2"
+                  />
+                ) : (
+                  upcoming.map((c) => (
+                    <Row
+                      key={c.id}
+                      href={`/competitions/${c.id}`}
+                      label={c.name}
+                      secondary={competitionMeta(c)}
+                      value={participants(c.entryCount)}
+                      valueTone="muted"
+                    />
+                  ))
+                )}
+                {lastPast ? (
+                  <Row
+                    href={`/competitions/${lastPast.id}`}
+                    label={lastPast.name}
+                    secondary={competitionMeta(lastPast)}
+                    value={
+                      best
+                        ? fill(d.placed, {
+                            name: best.athleteFirstName,
+                            n: best.entry.resultPlacement ?? "",
+                            category: best.entry.category,
+                          })
+                        : participants(lastPast.entryCount)
+                    }
+                    valueTone="muted"
+                  />
+                ) : null}
+              </List>
+            </Group>
+
+            <Group heading={d.lastMeeting}>
+              {meetings.length === 0 ? (
+                <EmptyLine>{d.noAthletes}</EmptyLine>
+              ) : (
+                <List>
+                  {meetingsShown.map((a) => (
+                    <AthleteCard
+                      key={a.id}
+                      href={`/athletes/${a.id}`}
+                      firstName={a.firstName}
+                      lastName={a.lastName}
+                      lastFeedbackDate={a.lastFeedbackDate}
+                    />
+                  ))}
+                  {meetings.length > meetingsShown.length ? (
+                    <Row
+                      href={allAthletesHref}
+                      label={fill(d.allAthletes, { n: meetings.length })}
+                    />
+                  ) : null}
+                </List>
+              )}
+            </Group>
+
+            <Group heading={d.recentActivity}>
+              {activity.length === 0 ? (
+                <EmptyLine>{d.noActivity}</EmptyLine>
+              ) : (
+                <List>
+                  {activity.map((item, i) => (
+                    <Row
+                      key={i}
+                      href={
+                        item.type === "scoring"
+                          ? `/athletes/${item.athleteId}?tab=scoring`
+                          : athleteTabHref(item.athleteId, "conversations")
+                      }
+                      label={item.athleteName}
+                      secondary={
+                        item.type === "scoring"
+                          ? fill(d.activity.scoring, { kata: item.kataName })
+                          : fill(d.activity.feedback, {
+                              n: item.meetingNumber,
+                              form: nl.feedback.list.formTypes[item.formType],
+                            })
+                      }
+                      value={shortDate(item.date, locale, "short", now)}
+                      valueTone="muted"
+                    />
+                  ))}
+                </List>
+              )}
+            </Group>
+          </div>
+        </div>
+      </ScreenMain>
+    </Screen>
   );
 }

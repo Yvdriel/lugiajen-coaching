@@ -1,12 +1,19 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { ShareLinkButton } from "@/components/athletes/share-link-button";
 import { ClipDownloadButton } from "@/components/clips/clip-download-button";
+import { PlayTile } from "@/components/clips/clip-marks";
 import { ClipUploadDialog } from "@/components/clips/clip-upload-dialog";
 import { DeleteClipButton } from "@/components/clips/delete-clip-button";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { AthleteShell } from "@/components/layout/athlete-shell";
+import { athleteTabHref } from "@/components/layout/athlete-tabs";
+import { PillButton, PillLink } from "@/components/ui/actions";
+import { Group, groupClass, List, Row } from "@/components/ui/grouped-list";
+import { SidePanel } from "@/components/ui/panel";
+import { BackLink, Screen, ScreenMain } from "@/components/ui/screen";
 import { syncClipStatus } from "@/features/clips/actions";
-import { getSignedPlaybackToken, iframeUrl } from "@/features/clips/lib/stream";
+import { signedIframeUrl } from "@/features/clips/lib/playback";
 import { getAthleteById } from "@/lib/queries/athletes";
 import {
   type AthleteClipRow,
@@ -14,15 +21,23 @@ import {
   getDerivedClips,
 } from "@/lib/queries/clips";
 import { getAthleteKata } from "@/lib/queries/kata";
+import { calculateAge, getCategories } from "@/lib/categories";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
 
-function statusVariant(
-  status: AthleteClipRow["status"],
-): "default" | "secondary" | "outline" | "destructive" {
-  if (status === "ready") return "outline";
-  if (status === "error") return "destructive";
-  return "secondary";
+const LONG_DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
+const SHORT_DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string; clipId: string }>;
+}): Promise<Metadata> {
+  const nl = await getMessages();
+  const a = await getAthleteById((await params).id);
+  return {
+    title: a ? `${nl.clips.title}, ${a.firstName} ${a.lastName}, ${nl.app.name}` : nl.app.name,
+  };
 }
 
 export default async function ClipDetailPage({
@@ -44,13 +59,12 @@ export default async function ClipDetailPage({
   const sourceId = clip.derivedFromClipId;
   const isDerived = sourceId != null;
 
-  // Short-lived signed token, minted server-side per request. Never a public URL.
+  // Short-lived signed player URL, minted server-side per request. Never a public URL;
+  // null when the signing key is missing, so the page shows the status block instead of failing.
   // A source clip also gathers its derived analyses + the repertoire for the
-  // "upload analysis" dialog; a derived clip resolves its source for the back-link.
-  const [token, source, derived, repertoire] = await Promise.all([
-    isReady
-      ? getSignedPlaybackToken(clip.assetId, { expSeconds: 3600 })
-      : Promise.resolve(null),
+  // "upload analysis" sheet; a derived clip resolves its source for the back-link.
+  const [playerUrl, source, derived, repertoire] = await Promise.all([
+    signedIframeUrl(clip.assetId, clip.status),
     isDerived ? getClipById(sourceId) : Promise.resolve(null),
     isDerived
       ? Promise.resolve([] as AthleteClipRow[])
@@ -59,119 +73,201 @@ export default async function ClipDetailPage({
   ]);
   const kataOptions = repertoire.map((r) => ({ id: r.kataId, name: r.kataName }));
 
+  const athlete = {
+    ...a,
+    age: calculateAge(new Date(a.dateOfBirth)),
+    categories: getCategories(new Date(a.dateOfBirth)),
+  };
+  const kataHref = athleteTabHref(a.id, "kata");
+  const title = clip.label ?? c.kind[clip.kind];
+  const kindAndStatus = `${c.kind[clip.kind]}, ${c.status[clip.status].toLocaleLowerCase(locale)}`;
+  const meta = [
+    c.kind[clip.kind],
+    clip.kataName,
+    formatDate(clip.recordedAt ?? clip.createdAt, locale, LONG_DATE),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const clipName = (row: AthleteClipRow) => row.label ?? c.kind[row.kind];
+  const clipFacts = (row: AthleteClipRow) =>
+    [
+      row.label ? c.kind[row.kind] : null,
+      row.status === "ready" ? null : c.status[row.status],
+      formatDate(row.recordedAt ?? row.createdAt, locale, SHORT_DATE),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+  const facts: { term: string; value: ReactNode }[] = [
+    { term: c.facts.kind, value: c.kind[clip.kind] },
+    { term: c.facts.kata, value: clip.kataName ?? c.kataNone },
+    ...(clip.label ? [{ term: c.facts.label, value: clip.label }] : []),
+    ...(clip.recordedAt
+      ? [{ term: c.facts.recordedAt, value: formatDate(clip.recordedAt, locale, LONG_DATE) }]
+      : []),
+    { term: c.facts.createdAt, value: formatDate(clip.createdAt, locale, LONG_DATE) },
+    {
+      term: c.facts.status,
+      value: (
+        <span className={clip.status === "error" ? "text-destructive" : undefined}>
+          {c.status[clip.status]}
+        </span>
+      ),
+    },
+    { term: c.facts.visibility, value: c.visibility[clip.visibility] },
+  ];
+
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6 md:p-8">
-      <div className="flex items-start justify-between gap-4">
+    <Screen>
+      <ScreenMain>
+        <AthleteShell
+          athlete={athlete}
+          tab="kata"
+          back={{ href: kataHref, label: nl.nav.athleteTabs.kata }}
+          phoneTabs={false}
+          actions={
+            <>
+              <ShareLinkButton token={a.viewToken} />
+              {clip.kataId ? (
+                <PillLink href={`/athletes/${a.id}/kata/${clip.kataId}/score`}>
+                  {nl.scoring.newCard}
+                </PillLink>
+              ) : null}
+            </>
+          }
+        />
+
         <div className="flex flex-col gap-2">
-          <Link
-            href={`/athletes/${a.id}?tab=clips`}
-            className={`${buttonVariants({ variant: "ghost", size: "sm" })} w-fit px-0`}
-          >
-            ← {a.firstName} {a.lastName}
-          </Link>
+          <BackLink href={kataHref} className="max-md:hidden">
+            {c.backToKata}
+          </BackLink>
+          <div className="flex min-w-0 flex-col max-md:px-4 max-md:pt-1.5">
+            <h2 className="text-[22px] leading-7 font-bold tracking-[-0.01em] break-words">
+              {title}
+            </h2>
+            <p className="text-muted-foreground">{meta}</p>
+          </div>
+        </div>
+
+        <div className="rounded-[14px] bg-card p-2 md:p-3">
+          {playerUrl ? (
+            <div className="aspect-video w-full overflow-hidden rounded-[10px] bg-primary md:rounded-xl">
+              <iframe
+                src={playerUrl}
+                title={clip.label ?? c.title}
+                className="h-full w-full"
+                allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
+                allowFullScreen
+              />
+            </div>
+          ) : (
+            <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-[10px] bg-ground p-4 text-center md:rounded-xl md:p-6">
+              <div className="flex flex-col">
+                <span className="text-[17px] leading-[22px] font-semibold md:text-[15px] md:leading-5">
+                  {isReady ? c.notReady : c.status[clip.status]}
+                </span>
+                {isReady ? null : (
+                  <span role="status" className="text-[13px] leading-[18px] text-muted-foreground md:text-[15px] md:leading-5">
+                    {clip.status === "error" ? c.uploadFailed : c.processingHint}
+                  </span>
+                )}
+              </div>
+              {isReady ? null : (
+                <form action={syncClipStatus.bind(null, clip.id)}>
+                  <PillButton type="submit">{c.syncStatus}</PillButton>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-start gap-3.5 md:gap-6">
           {source ? (
-            <Link
-              href={`/athletes/${a.id}/clips/${source.id}`}
-              className={`${buttonVariants({ variant: "ghost", size: "sm" })} w-fit px-0`}
-            >
-              ← {c.derivedFrom}: {source.label ?? c.kind[source.kind]}
-            </Link>
+            <Group heading={c.derivedFrom} as="h3" className="min-w-0 flex-[1_1_320px]">
+              <List>
+                <Row
+                  href={`/athletes/${a.id}/clips/${source.id}`}
+                  leading={<PlayTile />}
+                  label={clipName(source)}
+                  secondary={clipFacts(source)}
+                />
+              </List>
+            </Group>
           ) : null}
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading text-2xl font-semibold">
-              {clip.label ?? c.kind[clip.kind]}
-            </h1>
-            <Badge variant={isReady ? "outline" : "secondary"}>
-              {c.status[clip.status]}
-            </Badge>
-            {clip.kind !== "raw" ? (
-              <Badge variant="secondary">{c.kind[clip.kind]}</Badge>
-            ) : null}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {clip.kataName ? `${clip.kataName} · ` : ""}
-            {formatDate(clip.recordedAt ?? clip.createdAt, locale)}
-          </p>
-        </div>
-        <DeleteClipButton clipId={clip.id} />
-      </div>
 
-      {isReady && token ? (
-        <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-black">
-          <iframe
-            src={iframeUrl(token)}
-            title={clip.label ?? c.title}
-            className="h-full w-full"
-            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
-            allowFullScreen
-          />
-        </div>
-      ) : (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-border p-6">
-          <p className="text-sm text-muted-foreground">
-            {clip.status === "error" ? c.uploadFailed : c.processingHint}
-          </p>
-          <form action={syncClipStatus.bind(null, clip.id)}>
-            <button
-              type="submit"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              {c.syncStatus}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Kinovea round-trip: only a raw/source clip can be downloaded and have
-          analyses attached. Derived clips just link back to their source. */}
-      {!isDerived ? (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-start gap-3">
-            {isReady ? <ClipDownloadButton clipId={clip.id} /> : null}
-            <ClipUploadDialog
-              athleteId={a.id}
-              kataOptions={kataOptions}
-              derivedFromClipId={clip.id}
-              defaultKataId={clip.kataId ?? undefined}
-            />
-          </div>
-
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold">{c.derivedClips}</h2>
-            {derived.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{c.noDerivedClips}</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {derived.map((d) => (
-                  <li
-                    key={d.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {d.label ?? c.kind[d.kind]}
-                      </span>
-                      <Badge variant="secondary">{c.kind[d.kind]}</Badge>
-                      <Badge variant={statusVariant(d.status)}>
-                        {c.status[d.status]}
-                      </Badge>
-                    </div>
-                    <Link
-                      href={`/athletes/${a.id}/clips/${d.id}`}
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      {c.view}
-                    </Link>
+          {/* Kinovea round-trip: only a raw/source clip can be downloaded and have
+              analyses attached. Derived clips just link back to their source. */}
+          {!isDerived ? (
+            <Group heading={c.derivedClips} as="h3" className="min-w-0 flex-[1_1_320px]">
+              <List>
+                {isReady ? (
+                  <li>
+                    <ClipDownloadButton clipId={clip.id} />
                   </li>
+                ) : null}
+                {derived.map((d) => (
+                  <Row
+                    key={d.id}
+                    href={`/athletes/${a.id}/clips/${d.id}`}
+                    leading={<PlayTile />}
+                    label={clipName(d)}
+                    secondary={clipFacts(d)}
+                  />
                 ))}
-              </ul>
-            )}
-          </section>
+                {derived.length === 0 ? (
+                  <li className="flex flex-col gap-x-3 px-4 pt-2.5 md:min-h-[60px] md:flex-row md:items-center md:justify-between md:py-2">
+                    <span className="text-muted-foreground">{c.noDerivedClips}</span>
+                    <span className="flex-none self-start md:self-center">
+                      <ClipUploadDialog
+                        athleteId={a.id}
+                        kataOptions={kataOptions}
+                        derivedFromClipId={clip.id}
+                        defaultKataId={clip.kataId ?? undefined}
+                        variant="text"
+                      />
+                    </span>
+                  </li>
+                ) : (
+                  <ClipUploadDialog
+                    athleteId={a.id}
+                    kataOptions={kataOptions}
+                    derivedFromClipId={clip.id}
+                    defaultKataId={clip.kataId ?? undefined}
+                    variant="row"
+                  />
+                )}
+              </List>
+            </Group>
+          ) : null}
         </div>
-      ) : null}
-    </div>
+      </ScreenMain>
+
+      <SidePanel
+        label={c.detailsLabel}
+        caption={c.title}
+        title={c.details}
+        meta={kindAndStatus}
+        phone="plain"
+        phoneTitle="heading"
+      >
+        <dl className={groupClass("surface", "divide-y divide-hairline md:rounded-xl md:bg-ground")}>
+          {facts.map((f) => (
+            <div
+              key={f.term}
+              className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2 md:min-h-11 md:px-3"
+            >
+              <dt className="flex-none text-[17px] leading-[22px] md:text-[15px] md:leading-5">
+                {f.term}
+              </dt>
+              <dd className="min-w-0 text-right break-words text-muted-foreground">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-col max-md:px-4 md:mt-auto">
+          <DeleteClipButton clipId={clip.id} />
+        </div>
+      </SidePanel>
+    </Screen>
   );
 }

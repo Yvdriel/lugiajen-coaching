@@ -1,5 +1,13 @@
-import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
+import { AthleteAnswers } from "@/components/display/athlete-answers";
+import {
+  AnswerRow,
+  ClaimLine,
+  filled,
+  LONG_DATE,
+  SHORT_DATE,
+} from "@/components/display/feedback-rows";
+import { EmptyLine, Group, List, Row } from "@/components/ui/grouped-list";
+import { SectionTitle } from "@/components/ui/screen";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
 import type {
@@ -8,56 +16,54 @@ import type {
   FeedbackKataRatingRow,
   FeedbackRow,
 } from "@/lib/queries/feedback";
+import { cn } from "@/lib/utils";
 
 /**
- * Pure presentational feedback detail (convention 3): the full form content for any
- * template (U12 / CADET / JUNIOR / SENIOR). Only fields with a value are shown, so
- * every Row is rendered unconditionally and empty ones drop out — that keeps the four
- * templates' overlapping field sets in one layout. Reused read-only by the coach
- * detail page and the public portal.
+ * Read-only gesprek for any template (U12 / CADET / JUNIOR / SENIOR): the athlete's
+ * own part next to the coach's part (feedback, goals, action items). Only fields with
+ * a value are shown, so the four templates' overlapping field sets share one layout.
+ * Two columns when its own box is wide enough, stacked otherwise (or always stacked
+ * with `layout="stacked"`); it reads the same inside the coach shell and on the portal.
  */
 export type FeedbackDetailProps = {
   form: FeedbackRow;
   kataRatings?: FeedbackKataRatingRow[];
   goals?: FeedbackGoalRow[];
   actions?: FeedbackActionRow[];
+  /** Title of the athlete column; "Atleet" when left out. */
+  athleteName?: string;
+  /** Who reads it: the coach ("Jouw deel") or the athlete and parents (default). */
+  audience?: "coach" | "athlete";
+  /** The meta line (type, gesprek, date, season); off when the page title says it. */
+  showMeta?: boolean;
+  /** The athlete's claims on goals and actions inline; off when a side sheet shows them. */
+  showClaims?: boolean;
+  /**
+   * `columns` (default): athlete and coach side by side when the box is wide enough.
+   * `stacked`: the athlete's part, then the coach's, each at the full width (the coach
+   * screen, whose column is too narrow for two readable halves next to its side sheet).
+   */
+  layout?: "columns" | "stacked";
+  className?: string;
 };
-
-function Row({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | number | null;
-}) {
-  if (value === null || value === "") return null;
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <span className="whitespace-pre-wrap text-sm">{value}</span>
-    </div>
-  );
-}
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
-    </section>
-  );
-}
 
 export async function FeedbackDetail({
   form,
   kataRatings = [],
   goals = [],
   actions = [],
+  athleteName,
+  audience = "athlete",
+  showMeta = true,
+  showClaims = true,
+  layout = "columns",
+  className,
 }: FeedbackDetailProps) {
   const nl = await getMessages();
   const locale = await getLocale();
   const f = nl.feedback;
   const ff = f.fields;
+  const d = f.detail;
   const isU12 = form.formType === "U12";
 
   const goalLabel = (cat: FeedbackGoalRow["category"]): string =>
@@ -70,179 +76,164 @@ export async function FeedbackDetail({
         : cat === "outcome"
           ? ff.goalOutcome
           : ff.kataFocus;
+  const claimWord = (claim: keyof typeof f.disposition) =>
+    d.athleteClaim.replace("{claim}", f.disposition[claim]);
 
-  // Group actions by kata for display; general (untagged) first, then per-kata.
-  const generalActions = actions.filter((a) => !a.kataName);
-  const kataGroups = new Map<string, FeedbackActionRow[]>();
-  for (const a of actions) {
-    if (!a.kataName) continue;
-    const list = kataGroups.get(a.kataName) ?? [];
-    list.push(a);
-    kataGroups.set(a.kataName, list);
-  }
+  const coachRows = (
+    [
+      ["coachStrength", ff.coachStrength, form.coachStrength],
+      ["coachDevelopmentArea", ff.coachDevelopmentArea, form.coachDevelopmentArea],
+      [
+        "trainingStructureFeedback",
+        ff.trainingStructureFeedback,
+        form.trainingStructureFeedback,
+      ],
+      [
+        "previousGoalsReview",
+        d.coachLabels.previousGoalsReview,
+        form.previousGoalsReview,
+      ],
+      [
+        "periodizationNotes",
+        d.coachLabels.periodizationNotes,
+        form.periodizationNotes,
+      ],
+      ["physicalPlan", d.coachLabels.physicalPlan, form.physicalPlan],
+    ] as const
+  ).flatMap(([key, label, value]) => {
+    const text = filled(value);
+    return text != null ? [{ key, label, text }] : [];
+  });
+
+  const meta = [
+    f.list.formTypes[form.formType],
+    f.list.title
+      .replace("{n}", String(form.meetingNumber))
+      .replace("{date}", formatDate(form.meetingDate, locale, LONG_DATE))
+      .toLocaleLowerCase(locale),
+    f.list.season.replace("{season}", form.season),
+  ].join(", ");
+
+  const coachEmpty =
+    coachRows.length === 0 && goals.length === 0 && actions.length === 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <Badge variant="outline">{form.formType}</Badge>
-        <span>
-          {f.meeting} {form.meetingNumber}
-        </span>
-        <span aria-hidden>·</span>
-        <span>{formatDate(form.meetingDate, locale)}</span>
-        <span aria-hidden>·</span>
-        <span>{form.season}</span>
-      </div>
+    <div className={cn("@container flex flex-col gap-3.5 md:gap-6", className)}>
+      {showMeta ? <p className="px-4 text-muted-foreground">{meta}</p> : null}
 
-      <Block title={f.sideA}>
-        <Row label={ff.athleteProudOf} value={form.athleteProudOf} />
-        <Row label={ff.athleteHardestThing} value={form.athleteHardestThing} />
-        <Row label={ff.athleteShowParents} value={form.athleteShowParents} />
-        <Row label={ff.athleteFunScore} value={form.athleteFunScore} />
-        <Row label={ff.athleteMakeMoreFun} value={form.athleteMakeMoreFun} />
-        <Row label={ff.selfRatingTraining} value={form.selfRatingTraining} />
-        <Row
-          label={ff.selfRatingTrainingQuality}
-          value={form.selfRatingTrainingQuality}
-        />
-        <Row label={ff.selfRatingMotivation} value={form.selfRatingMotivation} />
-        <Row label={ff.selfRatingBody} value={form.selfRatingBody} />
-        <Row label={ff.selfRatingRecovery} value={form.selfRatingRecovery} />
-        <Row
-          label={ff.selfRatingCompetition}
-          value={form.selfRatingCompetition}
-        />
-        <Row label={ff.selfRatingMental} value={form.selfRatingMental} />
-        <Row label={ff.athleteNeedsWork} value={form.athleteNeedsWork} />
-        <Row
-          label={ff.trainingQualityReflection}
-          value={form.trainingQualityReflection}
-        />
-        <Row
-          label={ff.trainingPeriodReflection}
-          value={form.trainingPeriodReflection}
-        />
-        <Row label={ff.physicalStateNotes} value={form.physicalStateNotes} />
-        <Row
-          label={ff.competitionReflection}
-          value={form.competitionReflection}
-        />
-        <Row label={ff.mentalPreparation} value={form.mentalPreparation} />
-        <Row
-          label={ff.mentalPreparationReview}
-          value={form.mentalPreparationReview}
-        />
-        <Row label={ff.athleteQuestion} value={form.athleteQuestion} />
-        <Row
-          label={ff.athleteDiscussionPoints}
-          value={form.athleteDiscussionPoints}
-        />
-      </Block>
-
-      {kataRatings.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">{f.kataSelfRating}</h3>
-          <div className="flex flex-col gap-2">
-            {kataRatings.map((k) => (
-              <div key={k.kataId} className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {k.kataName}
-                  {k.score != null ? ` — ${k.score}/10` : ""}
-                </span>
-                {k.notes ? (
-                  <span className="whitespace-pre-wrap text-sm">{k.notes}</span>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <Block title={f.sideB}>
-        <Row label={ff.previousGoalsReview} value={form.previousGoalsReview} />
-        <Row label={ff.coachStrength} value={form.coachStrength} />
-        <Row label={ff.coachDevelopmentArea} value={form.coachDevelopmentArea} />
-        <Row
-          label={ff.trainingStructureFeedback}
-          value={form.trainingStructureFeedback}
-        />
-      </Block>
-
-      <Block title={f.goals}>
-        {goals.map((g) => (
-          <div key={g.id} className="flex flex-col gap-0.5">
-            <span className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-              {goalLabel(g.category)}
-              {g.status !== "active" ? (
-                <Badge variant="outline">{f.goalStatus[g.status]}</Badge>
-              ) : null}
-            </span>
-            <span className="whitespace-pre-wrap text-sm">{g.text}</span>
-            {g.coachReason ? (
-              <span className="text-xs text-muted-foreground italic">
-                {g.coachReason}
-              </span>
-            ) : null}
-          </div>
-        ))}
-        <Row label={ff.periodizationNotes} value={form.periodizationNotes} />
-        <Row label={ff.physicalPlan} value={form.physicalPlan} />
-      </Block>
-
-      {actions.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">{f.actionItems}</h3>
-          <div className="flex flex-col gap-4">
-            {generalActions.length > 0 ? (
-              <ActionGroup title={f.actions.general} items={generalActions} nl={nl} />
-            ) : null}
-            {[...kataGroups.entries()].map(([kataName, items]) => (
-              <ActionGroup key={kataName} title={kataName} items={items} nl={nl} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </div>
-  );
-}
-
-function ActionGroup({
-  title,
-  items,
-  nl,
-}: {
-  title: string;
-  items: FeedbackActionRow[];
-  nl: Awaited<ReturnType<typeof getMessages>>;
-}) {
-  const f = nl.feedback;
-  return (
-    <div className="flex flex-col gap-2">
-      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </span>
-      {items.map((a) => (
-        <div key={a.id} className="flex flex-col gap-0.5">
-          <span className="flex flex-wrap items-center gap-2 text-sm">
-            {a.text}
-            {a.coachDisposition !== "pending" ? (
-              <Badge variant="outline">{f.disposition[a.coachDisposition]}</Badge>
-            ) : null}
-            {a.carriedFromActionId ? (
-              <Badge variant="outline">{f.goalStatus.carried}</Badge>
-            ) : null}
-          </span>
-          {a.coachNote ? (
-            <span className="text-xs text-muted-foreground">{a.coachNote}</span>
-          ) : null}
-          {a.athleteDisposition ? (
-            <span className="text-xs text-muted-foreground italic">
-              {f.review.athleteClaim}: {f.disposition[a.athleteDisposition]}
-              {a.athleteReason ? ` — “${a.athleteReason}”` : ""}
-            </span>
-          ) : null}
+      <div
+        className={cn(
+          "grid items-start",
+          layout === "columns"
+            ? "gap-6 @2xl:grid-cols-2 @2xl:gap-x-6"
+            : "gap-3.5 md:gap-6",
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-3.5 md:gap-6">
+          <SectionTitle
+            title={athleteName ?? d.athleteTitle}
+            description={d.athleteHint.replace(
+              "{date}",
+              formatDate(form.meetingDate, locale, SHORT_DATE),
+            )}
+          />
+          <AthleteAnswers form={form} kataRatings={kataRatings} />
         </div>
-      ))}
+
+        <div className="flex min-w-0 flex-col gap-3.5 md:gap-6">
+          <SectionTitle
+            title={d.coachTitle}
+            description={
+              audience === "coach" ? d.coachHintCoach : d.coachHintAthlete
+            }
+          />
+
+          {coachRows.length > 0 ? (
+            <Group heading={d.feedback} as="h3">
+              <List>
+                {coachRows.map(({ key, label, text }) => (
+                  <AnswerRow key={key} label={label}>
+                    {text}
+                  </AnswerRow>
+                ))}
+              </List>
+            </Group>
+          ) : null}
+
+          {goals.length > 0 ? (
+            <Group heading={f.goals} as="h3">
+              <List>
+                {goals.map((g) => (
+                  <Row
+                    key={g.id}
+                    label={
+                      <>
+                        <span className="block text-[13px] leading-[18px] text-muted-foreground">
+                          {goalLabel(g.category)}
+                        </span>
+                        <span className="whitespace-pre-wrap">{g.text}</span>
+                      </>
+                    }
+                    value={f.goalStatus[g.status]}
+                    valueTone="muted"
+                  >
+                    {filled(g.coachReason) ? (
+                      <span className="whitespace-pre-wrap text-muted-foreground">
+                        {g.coachReason}
+                      </span>
+                    ) : null}
+                    {showClaims && g.athleteDisposition ? (
+                      <ClaimLine
+                        claim={g.athleteDisposition}
+                        word={claimWord(g.athleteDisposition)}
+                        reason={g.athleteReason}
+                      />
+                    ) : null}
+                  </Row>
+                ))}
+              </List>
+            </Group>
+          ) : null}
+
+          {actions.length > 0 ? (
+            <Group heading={f.actionItems} as="h3">
+              <List>
+                {actions.map((a) => (
+                  <Row
+                    key={a.id}
+                    label={<span className="whitespace-pre-wrap">{a.text}</span>}
+                    secondary={[
+                      a.kataName ?? f.actions.general,
+                      a.carriedFromActionId
+                        ? f.goalStatus.carried.toLocaleLowerCase(locale)
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                    value={f.disposition[a.coachDisposition]}
+                    valueTone="muted"
+                  >
+                    {filled(a.coachNote) ? (
+                      <span className="whitespace-pre-wrap text-muted-foreground">
+                        {a.coachNote}
+                      </span>
+                    ) : null}
+                    {showClaims && a.athleteDisposition ? (
+                      <ClaimLine
+                        claim={a.athleteDisposition}
+                        word={claimWord(a.athleteDisposition)}
+                        reason={a.athleteReason}
+                      />
+                    ) : null}
+                  </Row>
+                ))}
+              </List>
+            </Group>
+          ) : null}
+
+          {coachEmpty ? <EmptyLine>{d.noCoachPart}</EmptyLine> : null}
+        </div>
+      </div>
     </div>
   );
 }

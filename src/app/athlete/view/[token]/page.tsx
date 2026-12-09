@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { AthleteAnswers } from "@/components/display/athlete-answers";
 import { AthleteCompetitions } from "@/components/display/athlete-competitions";
@@ -6,22 +7,31 @@ import { AthleteHeader } from "@/components/display/athlete-header";
 import { FeedbackDetail } from "@/components/display/feedback-detail";
 import { PortalBlocked } from "@/components/display/portal-blocked";
 import {
+  PortalColumn,
+  PortalDisclosure,
+  PortalDisclosureList,
+} from "@/components/display/portal-parts";
+import {
+  type PortalSection,
+  PortalSections,
+} from "@/components/display/portal-sections";
+import {
   KataRepertoire,
   type KataRepertoireItem,
 } from "@/components/display/kata-repertoire";
-import { ScoringHistoryPanel } from "@/components/display/scoring-history-panel";
 import { StatsOverview } from "@/components/display/stats-overview";
 import {
   ReelPlayer,
   type ReelPlayerClip,
 } from "@/components/clips/reel-player";
 import { TrainingSummaryCard } from "@/components/training/training-summary-card";
-import { buttonVariants } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { pillClass, primaryClass } from "@/components/ui/actions";
+import { EmptyLine, Group, groupClass } from "@/components/ui/grouped-list";
 import { isPortalBlocked } from "@/features/athletes/consent";
 import { signedIframeUrl } from "@/features/clips/lib/playback";
 import { playableReelClips } from "@/features/feedback/reel-order";
 import { getTrainingSummary } from "@/features/training/page-data";
+import { addDays, todayIso, weekStartOf } from "@/features/training/vli";
 import { buildAthleteStats } from "@/lib/athlete-stats";
 import { calculateAge, getCategories } from "@/lib/categories";
 import { getAthleteByViewToken } from "@/lib/queries/athletes";
@@ -40,12 +50,15 @@ import {
   getScoringHistory,
   getScoringSeriesByKata,
 } from "@/lib/queries/scoring";
+import { listSessions } from "@/lib/queries/training";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
 
 // ISR — the portal is read-only; a short window keeps it fresh after edits.
 export const revalidate = 300;
 
+// Every `?tab=` value the portal has ever linked to. Scorekaarten live under Kata
+// (as on the coach side), so `scoring` opens the Kata section.
 const TABS = [
   "overview",
   "kata",
@@ -55,6 +68,7 @@ const TABS = [
   "training",
 ] as const;
 type Tab = (typeof TABS)[number];
+type Section = Exclude<Tab, "scoring">;
 
 export async function generateMetadata({
   params,
@@ -67,7 +81,7 @@ export async function generateMetadata({
   // Don't leak a blocked minor's name in the tab title.
   const title =
     a && !isPortalBlocked(a)
-      ? `${nl.portal.title} — ${a.firstName} ${a.lastName}`
+      ? `${nl.portal.title}, ${a.firstName} ${a.lastName}`
       : nl.portal.title;
   // Never index the portal; never follow links out of it.
   return { title, robots: { index: false, follow: false } };
@@ -90,6 +104,9 @@ export default async function PortalPage({
   if (isPortalBlocked(a)) return <PortalBlocked />;
 
   const activeTab: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : "overview";
+  const activeSection: Section = activeTab === "scoring" ? "kata" : activeTab;
+  const today = todayIso();
+  const weekStart = weekStartOf(today);
 
   const [
     repertoire,
@@ -101,6 +118,7 @@ export default async function PortalPage({
     feedbackKataRatings,
     pendingPrepare,
     trainingSummary,
+    weekSessions,
   ] = await Promise.all([
     getAthleteKata(a.id),
     getLatestCardsPerKata(a.id),
@@ -111,6 +129,7 @@ export default async function PortalPage({
     getFeedbackKataRatingsByAthlete(a.id),
     getPendingPrepareForm(a.id),
     getTrainingSummary(a.id),
+    listSessions(a.id, weekStart, addDays(weekStart, 6)),
   ]);
   const kataNames = new Map(kataLib.map((k) => [k.id, k.name]));
 
@@ -166,7 +185,7 @@ export default async function PortalPage({
     trend: seriesByKata.get(item.kataId) ?? [],
   }));
 
-  // Scorekaarten: which kata's history to show (same selection as the coach page).
+  // The selected kata's scoring history (same selection as the coach page).
   const repertoireKataIds = repertoire.map((r) => r.kataId);
   const selectedKataId =
     scoreKata && repertoireKataIds.includes(scoreKata)
@@ -178,15 +197,169 @@ export default async function PortalPage({
 
   const age = calculateAge(new Date(a.dateOfBirth));
   const categories = getCategories(new Date(a.dateOfBirth));
-  const t = nl.athlete.tabs;
+  const p = nl.portal;
+  const tabs = nl.nav.athleteTabs;
   const base = `/athlete/view/${token}`;
+  const kataHref =
+    scoreKata && selectedKataId === scoreKata
+      ? `${base}?tab=kata&scoreKata=${scoreKata}`
+      : `${base}?tab=kata`;
+
+  // The overview as PDF. From `md` a pill in the page header (where the coach pages
+  // keep theirs); on the phone it stays at the top of the overview.
+  const pdfLink = (
+    <a
+      href={`/api/athlete/view/${token}/pdf`}
+      target="_blank"
+      rel="noopener"
+      className={pillClass()}
+    >
+      {nl.common.downloadPdf}
+    </a>
+  );
+
+  const overview = (
+    <>
+      <div className="flex justify-end md:hidden">{pdfLink}</div>
+      <StatsOverview
+        stats={stats}
+        physical={{
+          heightCm: a.heightCm,
+          weightKg: a.weightKg,
+          physicalNotes: a.physicalNotes,
+        }}
+        mode="public"
+      />
+    </>
+  );
+
+  const kata = (
+    <KataRepertoire
+      items={kataItems}
+      mode="public"
+      history={history}
+      selectedKataId={selectedKataId}
+    />
+  );
+
+  const training = (
+    <TrainingSummaryCard
+      summary={trainingSummary}
+      href={`${base}/training`}
+      sessions={weekSessions}
+      today={today}
+      prefetch={false}
+    />
+  );
+
+  const competitionsSection = (
+    <AthleteCompetitions
+      rows={competitions}
+      kataNames={kataNames}
+      mode="public"
+      latestCompletedMeetingDate={feedback[0]?.meetingDate ?? null}
+    />
+  );
+
+  const conversations = (
+    <>
+      {pendingPrepare ? (
+        <Group heading={p.open}>
+          {pendingPrepare.status === "awaiting_athlete" ? (
+            <div
+              className={groupClass(
+                "surface",
+                "gap-3 px-4 py-3.5 md:flex-row md:items-center md:justify-between",
+              )}
+            >
+              <p className="text-[17px] leading-[22px] font-semibold md:text-[15px] md:leading-5">
+                {p.prepareCta}
+              </p>
+              {/* Plain <a>: no prefetch of the rate-limited prepare page. */}
+              <a
+                href={`/feedback/prepare/${pendingPrepare.prepareToken}`}
+                className={primaryClass()}
+              >
+                {p.prepareOpen}
+              </a>
+            </div>
+          ) : (
+            <PortalDisclosure label={p.preparePending}>
+              <AthleteAnswers
+                form={pendingPrepare}
+                kataRatings={feedbackKataRatings.get(pendingPrepare.id) ?? []}
+              />
+            </PortalDisclosure>
+          )}
+        </Group>
+      ) : null}
+
+      {feedback.length === 0 ? (
+        <EmptyLine>{nl.feedback.empty}</EmptyLine>
+      ) : (
+        <Group heading={p.done}>
+          <PortalDisclosureList>
+            {feedback.map((form) => {
+              const reel = reelPlayers.get(form.id);
+              return (
+                <PortalDisclosure
+                  key={form.id}
+                  label={p.meetingTitle
+                    .replace("{n}", String(form.meetingNumber))
+                    .replace(
+                      "{date}",
+                      formatDate(form.meetingDate, locale, {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      }),
+                    )}
+                  secondary={p.meetingMeta
+                    .replace("{type}", nl.feedback.list.formTypes[form.formType])
+                    .replace("{season}", form.season)}
+                >
+                  <FeedbackDetail
+                    form={form}
+                    kataRatings={feedbackKataRatings.get(form.id) ?? []}
+                    goals={goalsByForm.get(form.id) ?? []}
+                    actions={actionsByForm.get(form.id) ?? []}
+                    showMeta={false}
+                  />
+                  {reel ? (
+                    <Group heading={nl.feedback.reel.title} as="h3">
+                      <ReelPlayer clips={reel} />
+                    </Group>
+                  ) : null}
+                </PortalDisclosure>
+              );
+            })}
+          </PortalDisclosureList>
+        </Group>
+      )}
+    </>
+  );
+
+  const content: Record<Section, ReactNode> = {
+    overview,
+    kata,
+    training,
+    competitions: competitionsSection,
+    feedback: conversations,
+  };
+  const sections: PortalSection[] = (
+    [
+      ["overview", tabs.overview, `${base}?tab=overview`],
+      ["kata", tabs.kata, kataHref],
+      ["training", tabs.training, `${base}?tab=training`],
+      ["competitions", tabs.competitions, `${base}?tab=competitions`],
+      ["feedback", tabs.conversations, `${base}?tab=feedback`],
+    ] as const
+  ).map(([key, label, href]) => ({ key, label, href, content: content[key] }));
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6 md:p-8">
-      <div className="flex flex-col gap-2">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          {nl.portal.title}
-        </p>
+    <PortalColumn>
+      <div className="flex flex-col gap-1">
+        <p className="text-muted-foreground">{p.title}</p>
         <AthleteHeader
           firstName={a.firstName}
           lastName={a.lastName}
@@ -195,172 +368,17 @@ export default async function PortalPage({
           beltRank={a.beltRank}
           isActive={a.isActive}
           mode="public"
+          actions={pdfLink}
+          className="max-md:[&>div+div]:hidden"
         />
       </div>
-
-      <Tabs defaultValue={activeTab}>
-        <TabsList>
-          <TabsTrigger value="overview">{t.overview}</TabsTrigger>
-          <TabsTrigger value="kata">{t.kata}</TabsTrigger>
-          <TabsTrigger value="scoring">{t.scoringCards}</TabsTrigger>
-          <TabsTrigger value="feedback">{t.feedback}</TabsTrigger>
-          <TabsTrigger value="competitions">{t.competitions}</TabsTrigger>
-          <TabsTrigger value="training">{t.training}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="pt-4">
-          <div className="mb-4 flex justify-end">
-            <a
-              href={`/api/athlete/view/${token}/pdf`}
-              target="_blank"
-              rel="noopener"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              {nl.common.downloadPdf}
-            </a>
-          </div>
-          <StatsOverview
-            stats={stats}
-            physical={{
-              heightCm: a.heightCm,
-              weightKg: a.weightKg,
-              physicalNotes: a.physicalNotes,
-            }}
-            mode="public"
-          />
-        </TabsContent>
-
-        <TabsContent value="kata" className="pt-4">
-          <KataRepertoire items={kataItems} mode="public" />
-        </TabsContent>
-
-        <TabsContent value="scoring" className="pt-4">
-          {repertoire.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{nl.kata.empty}</p>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap gap-2">
-                {repertoire.map((r) => (
-                  // Plain <a> (not <Link>): full navigation, no prefetch — keeps
-                  // the rate-limited portal from being hammered by prefetches.
-                  <a
-                    key={r.kataId}
-                    href={`${base}?tab=scoring&scoreKata=${r.kataId}`}
-                    className={buttonVariants({
-                      variant:
-                        r.kataId === selectedKataId ? "default" : "outline",
-                      size: "sm",
-                    })}
-                  >
-                    {r.kataName}
-                  </a>
-                ))}
-              </div>
-              {selectedKataId ? (
-                <ScoringHistoryPanel history={history} />
-              ) : null}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="feedback" className="pt-4">
-          {pendingPrepare ? (
-            <div className="mb-4 rounded-lg border border-border p-4">
-              {pendingPrepare.status === "awaiting_athlete" ? (
-                // Plain <a> (no prefetch) — same convention as the scoring tab.
-                <a
-                  href={`/feedback/prepare/${pendingPrepare.prepareToken}`}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span className="text-sm font-medium">
-                    {nl.portal.prepareCta}
-                  </span>
-                  <span
-                    className={buttonVariants({
-                      variant: "default",
-                      size: "sm",
-                    })}
-                  >
-                    {nl.portal.prepareOpen}
-                  </span>
-                </a>
-              ) : (
-                <details>
-                  <summary className="cursor-pointer text-sm font-medium">
-                    {nl.portal.preparePending}
-                  </summary>
-                  <div className="border-t border-border pt-4 mt-4">
-                    <AthleteAnswers
-                      form={pendingPrepare}
-                      kataRatings={
-                        feedbackKataRatings.get(pendingPrepare.id) ?? []
-                      }
-                    />
-                  </div>
-                </details>
-              )}
-            </div>
-          ) : null}
-
-          {feedback.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{nl.feedback.empty}</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {feedback.map((form) => (
-                <li key={form.id} className="rounded-lg border border-border">
-                  {/* Native disclosure — read-only expand, no client JS, no links. */}
-                  <details>
-                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-4 text-sm">
-                      <span>
-                        {formatDate(form.meetingDate, locale)}
-                        {" · "}
-                        {nl.feedback.meeting} {form.meetingNumber}
-                        {" · "}
-                        {form.formType}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {form.season}
-                      </span>
-                    </summary>
-                    <div className="flex flex-col gap-4 border-t border-border p-4">
-                      <FeedbackDetail
-                        form={form}
-                        kataRatings={feedbackKataRatings.get(form.id) ?? []}
-                        goals={goalsByForm.get(form.id) ?? []}
-                        actions={actionsByForm.get(form.id) ?? []}
-                      />
-                      {reelPlayers.get(form.id) ? (
-                        <section className="flex flex-col gap-3 border-t border-border pt-4">
-                          <h3 className="text-sm font-semibold">
-                            {nl.feedback.reel.title}
-                          </h3>
-                          <ReelPlayer clips={reelPlayers.get(form.id) ?? []} />
-                        </section>
-                      ) : null}
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-        </TabsContent>
-
-        <TabsContent value="competitions" className="pt-4">
-          <AthleteCompetitions
-            rows={competitions}
-            kataNames={kataNames}
-            mode="public"
-            latestCompletedMeetingDate={feedback[0]?.meetingDate ?? null}
-          />
-        </TabsContent>
-
-        <TabsContent value="training" className="pt-4">
-          <TrainingSummaryCard
-            summary={trainingSummary}
-            href={`${base}/training`}
-          />
-        </TabsContent>
-      </Tabs>
-    </div>
+      <div className="flex flex-col gap-3.5 md:gap-6">
+        <PortalSections
+          label={nl.nav.athleteSections.replace("{name}", a.firstName)}
+          sections={sections}
+          initial={activeSection}
+        />
+      </div>
+    </PortalColumn>
   );
 }

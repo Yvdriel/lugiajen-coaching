@@ -1,7 +1,11 @@
 "use client";
 
+import { useId, useState } from "react";
+import { LONG_DATE } from "@/components/display/feedback-rows";
 import { RatingMarks } from "@/components/display/rating-marks";
-import { Badge } from "@/components/ui/badge";
+import { Fields, LongTextRow } from "@/components/ui/form-rows";
+import { EmptyLine, Group } from "@/components/ui/grouped-list";
+import { RatingPills } from "@/components/ui/rating";
 import {
   type CompetitionPrepItem,
   crBeforeField,
@@ -13,7 +17,7 @@ import {
 } from "@/features/feedback/schema";
 import { useLocale, useMessages } from "@/i18n/client";
 import { formatDate } from "@/i18n/format";
-import { type FBRegister, Field, TextField } from "./feedback-fields";
+import { type FBRegister, fillText, TextField } from "./feedback-fields";
 
 /**
  * Athlete's per-competition reflection (CADET+), shown on the prepare link and as a
@@ -35,100 +39,104 @@ export function CompetitionReflectionFields({
   const ct = nl.competition.types;
 
   if (competitions.length === 0) {
-    return <p className="text-sm text-muted-foreground">{cs.empty}</p>;
+    return <EmptyLine>{cs.empty}</EmptyLine>;
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3.5 md:gap-6">
       {competitions.map((c) => (
-        <div
+        <Group
           key={c.competitionId}
-          className="flex flex-col gap-3 rounded-lg border border-border p-4"
+          as="h3"
+          heading={`${c.competitionName}, ${formatDate(c.competitionDate, locale, LONG_DATE)}`}
         >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="font-medium">{c.competitionName}</p>
-              <p className="text-sm text-muted-foreground">
-                {formatDate(c.competitionDate, locale)} ·{" "}
+          <Fields>
+            <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2 md:min-h-11">
+              <span className="min-w-0 text-[17px] leading-[22px] md:text-[15px] md:leading-5">
                 {c.categories.join(", ")}
-              </p>
+              </span>
+              <span className="flex-none text-muted-foreground">{ct[c.competitionType]}</span>
             </div>
-            <Badge variant="outline">{ct[c.competitionType]}</Badge>
-          </div>
 
-          {readOnly ? (
-            <ReadonlyReflection item={c} ratingLabel={cs.rating} fields={cs} />
-          ) : (
-            <div className="flex flex-col gap-3">
-              <Field label={cs.rating}>
-                <RatingMarksInput
+            {readOnly ? (
+              <ReadonlyReflection item={c} fields={cs} />
+            ) : (
+              <>
+                <CompetitionRating
+                  label={cs.ratingShort}
                   name={crRatingField(c.competitionId)}
                   defaultValue={c.reflection.overallRating}
                 />
-              </Field>
-              <TextField
-                label={cs.before}
-                name={crBeforeField(c.competitionId)}
-                register={register!}
-              />
-              <TextField
-                label={cs.performance}
-                name={crPerformanceField(c.competitionId)}
-                register={register!}
-              />
-              <TextField
-                label={cs.improvement}
-                name={crImprovementField(c.competitionId)}
-                register={register!}
-              />
-              <TextField
-                label={cs.lesson}
-                name={crLessonField(c.competitionId)}
-                register={register!}
-              />
-              <TextField
-                label={cs.notes}
-                name={crNotesField(c.competitionId)}
-                register={register!}
-                rows={3}
-              />
-            </div>
-          )}
-        </div>
+                <TextField
+                  label={cs.before}
+                  name={crBeforeField(c.competitionId)}
+                  register={register!}
+                />
+                <TextField
+                  label={cs.performance}
+                  name={crPerformanceField(c.competitionId)}
+                  register={register!}
+                />
+                <TextField
+                  label={cs.improvement}
+                  name={crImprovementField(c.competitionId)}
+                  register={register!}
+                />
+                <TextField
+                  label={cs.lesson}
+                  name={crLessonField(c.competitionId)}
+                  register={register!}
+                />
+                <TextField
+                  label={cs.notes}
+                  name={crNotesField(c.competitionId)}
+                  register={register!}
+                  rows={3}
+                />
+              </>
+            )}
+          </Fields>
+        </Group>
       ))}
     </div>
   );
 }
 
-// A plain 1-5 number input — RatingField needs RHF register; this one is uncontrolled
-// (defaultValue) so it works without threading the reflection values through RHF.
-function RatingMarksInput({
+// Kept out of RHF (local state, hidden input) so it works without threading the
+// reflection values through the form's default values.
+function CompetitionRating({
+  label,
   name,
   defaultValue,
 }: {
+  label: string;
   name: string;
   defaultValue: number | null;
 }) {
+  const t = useMessages().feedback.form;
+  const id = useId();
+  const [value, setValue] = useState<number | null>(defaultValue);
   return (
-    <input
-      type="number"
-      min={1}
-      max={5}
-      name={name}
-      defaultValue={defaultValue ?? ""}
-      className="h-8 w-24 rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-    />
+    <LongTextRow label={label} labelId={id}>
+      <RatingPills
+        labelledBy={id}
+        value={value}
+        onChange={setValue}
+        clearable
+        name={name}
+        optionLabel={(n) => fillText(t.ratingOption, { n, max: 5 })}
+      />
+    </LongTextRow>
   );
 }
 
 function ReadonlyReflection({
   item,
-  ratingLabel,
   fields,
 }: {
   item: CompetitionPrepItem;
-  ratingLabel: string;
   fields: {
+    rating: string;
     before: string;
     performance: string;
     improvement: string;
@@ -136,6 +144,7 @@ function ReadonlyReflection({
     notes: string;
   };
 }) {
+  const { form: t, competitionSection: cs } = useMessages().feedback;
   const r = item.reflection;
   const rows: Array<[string, string | null]> = [
     [fields.before, r.before],
@@ -145,25 +154,28 @@ function ReadonlyReflection({
     [fields.notes, r.notes],
   ];
   return (
-    <div className="flex flex-col gap-2">
+    <>
       {r.overallRating != null ? (
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            {ratingLabel}
+        <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2 md:min-h-11">
+          <span className="min-w-0 text-[17px] leading-[22px] md:text-[15px] md:leading-5">
+            {cs.ratingShort}
           </span>
-          <RatingMarks value={r.overallRating} />
+          <RatingMarks
+            value={r.overallRating}
+            label={fillText(t.ratingOption, { n: r.overallRating, max: 5 })}
+          />
         </div>
       ) : null}
       {rows.map(([label, value]) =>
         value ? (
-          <div key={label} className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              {label}
+          <div key={label} className="flex flex-col gap-0.5 px-4 py-3">
+            <span className="text-[13px] leading-[18px] text-muted-foreground">{label}</span>
+            <span className="text-[17px] leading-[22px] whitespace-pre-wrap md:text-[15px] md:leading-5">
+              {value}
             </span>
-            <span className="whitespace-pre-wrap text-sm">{value}</span>
           </div>
         ) : null,
       )}
-    </div>
+    </>
   );
 }

@@ -1,58 +1,36 @@
-import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { getMessages } from "@/i18n/server";
-import type { Category } from "@/lib/categories";
+import { shortDate } from "@/components/athletes/athletes-format";
+import { Row } from "@/components/ui/grouped-list";
+import { getLocale, getMessages } from "@/i18n/server";
 
 /**
- * Pure presentational athlete card (convention 3): data via props + `mode`.
- * Renders no link/edit affordances — parents wrap it (e.g. in <Link>).
+ * One athlete in Vandaag's "Laatste gesprek" list: the name, and on the right the
+ * date of the last gesprek (muted "Nog geen gesprek" when there is none).
+ * Renders an `li`; put it in a `List`.
  */
 export type AthleteCardProps = {
+  href: string;
   firstName: string;
   lastName: string;
-  age: number;
-  beltRank: string;
-  categories: Category[];
-  isActive?: boolean;
-  mode?: "coach" | "public";
+  lastFeedbackDate: string | null;
 };
 
 export async function AthleteCard({
+  href,
   firstName,
   lastName,
-  age,
-  beltRank,
-  categories,
-  isActive = true,
-  mode = "coach",
+  lastFeedbackDate,
 }: AthleteCardProps) {
-  const nl = await getMessages();
+  const [nl, locale] = await Promise.all([getMessages(), getLocale()]);
   return (
-    <Card className="h-full transition-colors hover:bg-accent/40">
-      <CardHeader>
-        <CardTitle>
-          <span className="font-heading text-base">
-            {firstName} {lastName}
-          </span>
-        </CardTitle>
-        <CardDescription>
-          {age} {nl.common.year} · {beltRank}
-          {mode === "coach" && !isActive ? " · inactief" : ""}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap gap-1">
-        {categories.map((c) => (
-          <Badge key={c} variant="secondary">
-            {c}
-          </Badge>
-        ))}
-      </CardContent>
-    </Card>
+    <Row
+      href={href}
+      label={`${firstName} ${lastName}`}
+      value={
+        lastFeedbackDate
+          ? shortDate(lastFeedbackDate, locale)
+          : nl.dashboard.noMeeting
+      }
+      valueTone="muted"
+    />
   );
 }

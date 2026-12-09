@@ -10,38 +10,46 @@ import {
 import { useLocale, useMessages } from "@/i18n/client";
 import { formatDate } from "@/i18n/format";
 import type { ScoringCardRow } from "@/lib/queries/scoring";
+import { cn } from "@/lib/utils";
 
 /**
- * Overall-impression trend over assessment dates (oldest→newest). Pure (props only);
- * monochrome via the grayscale `--chart-*` brand tokens.
+ * Overall-impression trend over assessment dates (oldest to newest). Pure (props only);
+ * monochrome: an ink line on hairline grid lines.
  */
-export function ScoreTrendChart({ history }: { history: ScoringCardRow[] }) {
+export function ScoreTrendChart({
+  history,
+  className,
+}: {
+  history: ScoringCardRow[];
+  className?: string;
+}) {
   const nl = useMessages();
   const locale = useLocale();
   const config = {
     overall: {
       label: nl.scoring.criteria.overallImpression,
-      color: "var(--chart-4)",
+      color: "var(--foreground)",
     },
   } satisfies ChartConfig;
 
-  // history is newest-first; chart left→right oldest→newest.
+  // history is newest-first; the chart reads left to right, oldest to newest.
   const data = [...history].reverse().map((c) => ({
     date: formatDate(c.assessmentDate, locale, {
-      day: "2-digit",
-      month: "2-digit",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
     }),
     overall: c.overallImpression,
   }));
 
   return (
-    <ChartContainer config={config} className="aspect-[3/1] w-full">
-      <LineChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-        <CartesianGrid vertical={false} />
+    <ChartContainer config={config} className={cn("aspect-[3/1] w-full", className)}>
+      <LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke="var(--hairline)" />
         <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} />
         <YAxis
           domain={[0, 100]}
-          ticks={[0, 20, 40, 60, 80, 100]}
+          ticks={[0, 50, 100]}
           tickLine={false}
           axisLine={false}
           width={28}
@@ -52,7 +60,7 @@ export function ScoreTrendChart({ history }: { history: ScoringCardRow[] }) {
           type="monotone"
           stroke="var(--color-overall)"
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={{ r: 3, fill: "var(--color-overall)" }}
           isAnimationActive={false}
         />
       </LineChart>

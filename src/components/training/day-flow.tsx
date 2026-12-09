@@ -89,7 +89,7 @@ function Row({ row, adjust, onOpen }: { row: DayRow; adjust: string; onOpen?: ()
     <button
       type="button"
       onClick={onOpen}
-      className={cn(cls, "pr-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground")}
+      className={cn(cls, "pr-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground")}
     >
       {body}
       <span className="sr-only">, {adjust}</span>

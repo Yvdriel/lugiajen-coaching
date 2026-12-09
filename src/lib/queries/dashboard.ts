@@ -9,7 +9,7 @@ import {
 import { calculateAge, getCategories, type Category } from "@/lib/categories";
 import { db } from "@/lib/db";
 
-// Shared dashboard read helpers (convention 4) — Ch9 assembles, not re-queries.
+// Shared dashboard read helpers (convention 4): the page assembles, it does not re-query.
 
 const countExpr = sql<number>`count(*)::int`;
 
@@ -78,13 +78,16 @@ export async function getAthleteCards(): Promise<AthleteCard[]> {
   }));
 }
 
-export type ActivityItem = {
-  type: "scoring" | "feedback";
-  athleteId: string;
-  athleteName: string;
-  label: string;
-  date: Date;
-};
+type ActivityBase = { athleteId: string; athleteName: string; date: Date };
+
+/** A recent scoring card or finished gesprek; the view composes the label. */
+export type ActivityItem =
+  | (ActivityBase & { type: "scoring"; kataName: string })
+  | (ActivityBase & {
+      type: "feedback";
+      formType: (typeof feedbackForms.formType.enumValues)[number];
+      meetingNumber: number;
+    });
 
 export async function getRecentActivity(limit = 8): Promise<ActivityItem[]> {
   const cards = await db
@@ -122,14 +125,15 @@ export async function getRecentActivity(limit = 8): Promise<ActivityItem[]> {
       type: "scoring" as const,
       athleteId: c.athleteId,
       athleteName: `${c.firstName} ${c.lastName}`,
-      label: `Scorekaart — ${c.kataName}`,
+      kataName: c.kataName,
       date: c.createdAt,
     })),
     ...feedback.map((f) => ({
       type: "feedback" as const,
       athleteId: f.athleteId,
       athleteName: `${f.firstName} ${f.lastName}`,
-      label: `Feedback ${f.formType} (gesprek ${f.meetingNumber})`,
+      formType: f.formType,
+      meetingNumber: f.meetingNumber,
       date: f.createdAt,
     })),
   ];

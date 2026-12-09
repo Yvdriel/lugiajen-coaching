@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { PrimaryButton } from "@/components/ui/actions";
+import { ErrorLine } from "@/components/ui/form-rows";
+import { EmptyLine, type Tone } from "@/components/ui/grouped-list";
 import {
   addCompetitionAthletes,
   type EntryFormState,
@@ -9,19 +11,29 @@ import {
 import { useMessages } from "@/i18n/client";
 import type { Category } from "@/lib/categories";
 import type { AthleteForAdd } from "@/lib/queries/competitions";
+import { AthletePickList } from "./athlete-pick";
 
 /**
- * Detail-page picker to add athletes to a competition. Per athlete, the coach picks
- * one or more age-eligible categories (auto-picked when only one is available);
- * categories already entered for this competition are disabled. Posts repeated
- * `entry` = "<athleteId>:<category>" hidden inputs; the action inserts one row per pair.
+ * Picker to add athletes to a competition. Per athlete, the coach picks one or more
+ * age-eligible categories (auto-picked when only one is open); categories already
+ * entered for this competition are disabled. Posts repeated `entry` =
+ * "<athleteId>:<category>" hidden inputs; the action inserts one row per pair.
+ * With `formId` the submit button lives outside (in the sheet around it).
  */
 export function AddAthletesForm({
   competitionId,
   athletes,
+  formId,
+  onAdded,
+  onPendingChange,
+  tone = "ground",
 }: {
   competitionId: string;
   athletes: AthleteForAdd[];
+  formId?: string;
+  onAdded?: () => void;
+  onPendingChange?: (pending: boolean) => void;
+  tone?: Tone;
 }) {
   const nl = useMessages();
   const [state, formAction, pending] = useActionState<EntryFormState, FormData>(
@@ -30,30 +42,37 @@ export function AddAthletesForm({
   );
   const formRef = useRef<HTMLFormElement>(null);
   const [picks, setPicks] = useState<Record<string, Category[]>>({});
+  const [missing, setMissing] = useState(false);
+  const handled = useRef<EntryFormState | null>(null);
 
   useEffect(() => {
-    if (!state.ok) return;
+    if (!state.ok || handled.current === state) return;
+    handled.current = state;
     // Clear the picker once the action confirms the insert (synchronizing with the
     // server-action result, not deriving render state).
     formRef.current?.reset();
-    /* eslint-disable-next-line react-hooks/set-state-in-effect */
     setPicks({});
-  }, [state]);
+    onAdded?.();
+  }, [state, onAdded]);
+
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [pending, onPendingChange]);
 
   const c = nl.competition;
-  const w = c.wizard;
   if (athletes.length === 0) {
-    return <p className="text-sm text-muted-foreground">{c.noAthletesToAdd}</p>;
+    return <EmptyLine className="px-0">{c.noAthletesToAdd}</EmptyLine>;
   }
 
-  function toggleAthlete(a: AthleteForAdd) {
+  function toggleAthlete(a: { id: string; categories: Category[]; enteredCategories?: string[] }) {
+    setMissing(false);
     setPicks((prev) => {
       const next = { ...prev };
       if (Object.hasOwn(next, a.id)) {
         delete next[a.id];
       } else {
         const available = a.categories.filter(
-          (cat) => !a.enteredCategories.includes(cat),
+          (cat) => !(a.enteredCategories ?? []).includes(cat),
         );
         next[a.id] = available.length === 1 ? [available[0]] : [];
       }
@@ -62,6 +81,7 @@ export function AddAthletesForm({
   }
 
   function toggleCategory(athleteId: string, cat: Category) {
+    setMissing(false);
     setPicks((prev) => {
       const cur = prev[athleteId] ?? [];
       return {
@@ -75,12 +95,19 @@ export function AddAthletesForm({
 
   return (
     <form
+      id={formId}
       ref={formRef}
       action={formAction}
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      onSubmit={(e) => {
+        // A ticked athlete without a category would be left out without a word.
+        if (Object.values(picks).some((cats) => cats.length === 0)) {
+          e.preventDefault();
+          setMissing(true);
+        }
+      }}
+      className="flex flex-col gap-3"
     >
       <input type="hidden" name="competitionId" value={competitionId} />
-      <p className="text-sm font-semibold">{c.addAthlete}</p>
 
       {Object.entries(picks).flatMap(([athleteId, cats]) =>
         cats.map((cat) => (
@@ -93,96 +120,24 @@ export function AddAthletesForm({
         )),
       )}
 
-      <div className="flex flex-col gap-2">
-        {athletes.map((a) => {
-          const available = a.categories.filter(
-            (cat) => !a.enteredCategories.includes(cat),
-          );
-          const exhausted = available.length === 0;
-          const checked = Object.hasOwn(picks, a.id);
-          const single = available.length === 1;
-          return (
-            <div
-              key={a.id}
-              className="flex flex-col gap-1.5 rounded-lg border border-border p-2.5"
-            >
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={exhausted}
-                  onChange={() => toggleAthlete(a)}
-                />
-                {a.firstName} {a.lastName}
-                {exhausted ? (
-                  <span className="text-xs text-muted-foreground">
-                    — {w.allCategoriesAdded}
-                  </span>
-                ) : null}
-              </label>
-              {checked && !exhausted ? (
-                single ? (
-                  <span className="ml-6 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Badge>{available[0]}</Badge>
-                    {w.autoCategory}
-                  </span>
-                ) : (
-                  <div className="ml-6 flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">
-                      {w.selectCategories}
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {a.categories.map((cat) => {
-                        const entered = a.enteredCategories.includes(cat);
-                        const on = (picks[a.id] ?? []).includes(cat);
-                        return (
-                          <button
-                            key={cat}
-                            type="button"
-                            aria-pressed={on}
-                            disabled={entered}
-                            onClick={() => toggleCategory(a.id, cat)}
-                            className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                              entered
-                                ? "cursor-not-allowed border-border text-muted-foreground/50 line-through"
-                                : on
-                                  ? "border-foreground bg-foreground text-background"
-                                  : "border-border text-muted-foreground hover:border-foreground/40"
-                            }`}
-                          >
-                            {cat}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+      <AthletePickList
+        label={c.wizard.selectAthletes}
+        athletes={athletes}
+        picks={picks}
+        onToggleAthlete={toggleAthlete}
+        onToggleCategory={toggleCategory}
+        tone={tone}
+      />
 
-      {state.fieldErrors?.athleteId ? (
-        <p className="text-sm text-destructive">{state.fieldErrors.athleteId}</p>
-      ) : null}
-      {state.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
-      ) : null}
+      <ErrorLine alert>{missing ? c.wizard.pickAtLeastOneCategory : null}</ErrorLine>
+      <ErrorLine alert>{state.fieldErrors?.athleteId}</ErrorLine>
+      <ErrorLine alert>{state.message}</ErrorLine>
 
-      <div>
-        <Button type="submit" size="sm" disabled={pending}>
+      {formId ? null : (
+        <PrimaryButton size="pill" disabled={pending} className="self-end">
           {pending ? nl.common.loading : c.addAthlete}
-        </Button>
-      </div>
+        </PrimaryButton>
+      )}
     </form>
-  );
-}
-
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium">
-      {children}
-    </span>
   );
 }

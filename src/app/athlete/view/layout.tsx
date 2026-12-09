@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
-import { LanguageToggle } from "@/components/layout/language-toggle";
+import { PublicFrame } from "@/components/display/portal-parts";
 import { getMessages } from "@/i18n/server";
 
 /**
- * Minimal branded shell for the public athlete portal (Ch10): no sidebar, no nav,
+ * Quiet branded shell for the public athlete portal (Ch10): no sidebar, no nav,
  * no auth. Sits outside the `(coach)` group, so it inherits no session guard.
+ * The brand line hides itself on the training day flow and follows the page's
+ * width (`PublicFrame`).
  */
 export default async function PortalLayout({
   children,
@@ -12,23 +14,5 @@ export default async function PortalLayout({
   children: ReactNode;
 }) {
   const nl = await getMessages();
-  return (
-    <div className="min-h-full">
-      {/* The training day flow is a full-height screen with its own back link. */}
-      <header className="border-b border-border [body:has([data-day-flow])_&]:hidden">
-        <div className="mx-auto flex max-w-4xl items-center gap-3 px-6 py-4">
-          <LanguageToggle />
-          <div className="flex items-baseline gap-2">
-            <span className="font-heading text-lg font-semibold">
-              {nl.app.name}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {nl.app.tagline}
-            </span>
-          </div>
-        </div>
-      </header>
-      {children}
-    </div>
-  );
+  return <PublicFrame brand={nl.app.name}>{children}</PublicFrame>;
 }
