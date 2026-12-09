@@ -1,7 +1,14 @@
 import type { Messages } from "@/messages";
 import type { BlockRow, SessionRow } from "@/lib/queries/training";
 import type { SessionWithVli } from "./context";
-import { addDays, blockVolume, isKataBlock, weekStartOf } from "./vli";
+import {
+  addDays,
+  blockVolume,
+  effectiveReps,
+  isKataBlock,
+  logsRounds,
+  weekStartOf,
+} from "./vli";
 import { mainKata, sectionsArrow, type WeekGrid } from "./week-view";
 
 // Pure decisions behind the portal day flow (one day, one session, log it).
@@ -167,7 +174,7 @@ export function totalReps(blocks: BlockRow[]): { planned: number; effective: num
   let planned = 0;
   let effective = 0;
   for (const b of blocks) {
-    planned += blockVolume({ ...b, actualReps: null, skipped: false });
+    planned += blockVolume({ ...b, actualReps: null, actualRounds: null, skipped: false });
     effective += blockVolume(b);
   }
   return { planned, effective };
@@ -221,20 +228,43 @@ function fmtRest(sec: number): string {
   return sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
 }
 
-/** Reps a kata block shows and its sheet starts on: 0 when not done. */
-export function shownReps(b: BlockRow): number {
-  return b.skipped ? 0 : (b.actualReps ?? b.reps ?? 0);
+/**
+ * What the athlete counts on a kata block: rounds when the block has more than
+ * one (a workout round is done as a whole), otherwise reps.
+ */
+export function plannedCount(b: BlockRow): number {
+  return logsRounds(b) ? b.rounds : (b.reps ?? 0);
 }
 
-/** How many times the stepper value is performed: rounds × sections. */
+/** The logged count, or null when it is as planned. */
+function loggedCount(b: BlockRow): number | null {
+  return logsRounds(b) ? (b.actualRounds ?? null) : b.actualReps;
+}
+
+/** Count a kata block shows and its sheet starts on: 0 when not done. */
+export function shownCount(b: BlockRow): number {
+  return b.skipped ? 0 : (loggedCount(b) ?? plannedCount(b));
+}
+
+/** Reps one stepper step stands for: reps × sections per round, or rounds × sections per rep. */
 export function repsFactor(b: BlockRow): number {
-  return b.rounds * (b.sections?.length ?? 1);
+  const sections = b.sections?.length ?? 1;
+  return logsRounds(b) ? effectiveReps(b) * sections : b.rounds * sections;
 }
 
-/** What one rep count stands for: per section, per round or the whole block. */
+/** What one rep count stands for: per section or the whole block. */
 export function repsUnit(b: BlockRow, t: T): string {
-  if ((b.sections?.length ?? 1) > 1) return t.day.perSection;
-  return b.rounds > 1 ? t.day.perRound : t.day.inTotal;
+  return (b.sections?.length ?? 1) > 1 ? t.day.perSection : t.day.inTotal;
+}
+
+/** Heading above the stepper: "Rondes" or "Herhalingen per deel". */
+export function stepperLabel(b: BlockRow, t: T): string {
+  return logsRounds(b) ? t.day.roundsUnit : fill(t.day.repsUnit, { per: repsUnit(b, t) });
+}
+
+export function countValue(b: BlockRow, n: number, t: T): string {
+  if (!logsRounds(b)) return `${n}×`;
+  return n === 1 ? t.day.oneRound : fill(t.day.rounds, { n });
 }
 
 /** Non-kata labels read "Warming-up: foam roll, …": name before the colon, detail after. */
@@ -250,8 +280,9 @@ function kataLines(b: BlockRow, t: T): string[] {
   const sections = (b.sections?.length ?? 1) > 1;
   const first = [
     b.split === "full" ? t.day.fullKata : sectionsArrow(b),
-    repsUnit(b, t),
-    ...(b.rounds > 1 ? [fill(t.day.rounds, { n: b.rounds })] : []),
+    logsRounds(b)
+      ? fill(sections ? t.day.repsPerSection : t.day.repsPerRound, { n: b.reps ?? 0 })
+      : repsUnit(b, t),
   ].join(", ");
   const rest: string[] = [];
   if (b.restRepSec) rest.push(fill(t.day.restPerRep, { t: fmtRest(b.restRepSec) }));
@@ -269,16 +300,16 @@ function kataLines(b: BlockRow, t: T): string[] {
 
 export function blockRow(b: BlockRow, t: T): DayRow {
   if (isKataBlock(b)) {
-    const plan = b.reps ?? 0;
-    const v = shownReps(b);
+    const plan = plannedCount(b);
+    const v = shownCount(b);
     return {
       id: b.id,
       kata: true,
       name: b.kataName ?? "",
       lines: kataLines(b, t),
-      value: v === 0 ? t.day.notDone : `${v}×`,
+      value: v === 0 ? t.day.notDone : countValue(b, v, t),
       changed: v !== plan,
-      planNote: v !== plan ? fill(t.day.plan, { value: `${plan}×` }) : null,
+      planNote: v !== plan ? fill(t.day.plan, { value: countValue(b, plan, t) }) : null,
     };
   }
   const { name, detail } = splitLabel(b.label);
@@ -306,7 +337,7 @@ export function blockGroups(blocks: BlockRow[], t: T): DayGroup[] {
 
 /** Line under the stepper: "Gepland 7. Samen 28 herhalingen." */
 export function stepperLine(b: BlockRow, value: number, t: T): string {
-  const plan = b.reps ?? 0;
+  const plan = plannedCount(b);
   return value === 0
     ? fill(t.day.sheetNotDone, { plan })
     : fill(t.day.sheetPlanned, { plan, total: value * repsFactor(b) });
@@ -327,7 +358,7 @@ export function repsPatch(b: BlockRow, value: number): DayPatch {
   return {
     kind: "logBlock",
     id: b.id,
-    reps: value === b.reps ? null : value,
+    reps: value === plannedCount(b) ? null : value,
     skipped: false,
   };
 }
@@ -339,7 +370,7 @@ export function donePatch(b: BlockRow, done: boolean): DayPatch {
 
 /** True when the patch would write what the block already holds. */
 export function isNoop(b: BlockRow, p: DayPatch): boolean {
-  return p.kind === "logBlock" && p.reps === b.actualReps && p.skipped === b.skipped;
+  return p.kind === "logBlock" && p.reps === loggedCount(b) && p.skipped === b.skipped;
 }
 
 export function patchFields(p: DayPatch): Record<string, string> {
@@ -372,7 +403,13 @@ export function applyPatch<S extends SessionRow>(
         ? {
             ...s,
             blocks: s.blocks.map((b) =>
-              b.id === p.id ? { ...b, actualReps: p.reps, skipped: p.skipped } : b,
+              b.id === p.id
+                ? {
+                    ...b,
+                    ...(logsRounds(b) ? { actualRounds: p.reps } : { actualReps: p.reps }),
+                    skipped: p.skipped,
+                  }
+                : b,
             ),
           }
         : s,

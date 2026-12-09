@@ -32,7 +32,7 @@ Done when every slot has a session, every kata block passed validation, and the 
 
 ## 4. Log a week
 
-Sessions are assumed done. Read `athleteNotes` on each session first: the athlete logs skips, actual reps and notes from the portal, so most of what happened is already there. Ask the coach only what is still unclear. `skip_session` for a missed training; `update_block` with `skipped` or `actualReps` for partial work. Then `get_weekly_vli` and report actual vs target.
+Sessions are assumed done. Read `athleteNotes` on each session first: the athlete logs skips, actual reps (actual rounds on blocks with rounds > 1) and notes from the portal, so most of what happened is already there. Ask the coach only what is still unclear. `skip_session` for a missed training; `update_block` with `skipped`, `actualReps` or `actualRounds` for partial work. Then `get_weekly_vli` and report actual vs target.
 
 ## 5. After a competition, scoring card or feedback gesprek
 

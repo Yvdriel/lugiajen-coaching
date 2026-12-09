@@ -10,7 +10,9 @@ import {
   loggableFrom,
   sessionStatus,
   type SessionStatus,
-  shownReps,
+  countValue,
+  plannedCount,
+  shownCount,
   slotEnd,
   totalReps,
   weekSlots,
@@ -177,10 +179,12 @@ export function diffSummary(s: SessionWithVli, t: T): string | null {
   const parts: string[] = [];
   for (const b of s.blocks) {
     if (isKataBlock(b)) {
-      const v = shownReps(b);
+      const v = shownCount(b);
+      const plan = plannedCount(b);
       const name = b.kataName ?? "";
       if (v === 0) parts.push(fill(t.screen.diffNotDone, { name }));
-      else if (v !== b.reps) parts.push(fill(t.screen.diffReps, { name, value: `${v}×`, plan: `${b.reps}×` }));
+      else if (v !== plan)
+        parts.push(fill(t.screen.diffReps, { name, value: countValue(b, v, t), plan: countValue(b, plan, t) }));
     } else if (b.skipped) {
       parts.push(fill(t.screen.diffNotDone, { name: blockRow(b, t).name }));
     }

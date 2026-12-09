@@ -92,9 +92,11 @@ async function applyWrite(athleteId: string, w: Write): Promise<TrainingFormStat
   if (w.kind === "skipBlock" || w.kind === "actualReps" || w.kind === "logBlock") {
     const owner = await getBlockOwner(w.id);
     if (!owner || owner.athleteId !== athleteId) return NOT_FOUND;
+    // The count is rounds on a block planned in rounds (vli.logsRounds), else reps.
+    const count = owner.rounds > 1 ? "actualRounds" : "actualReps";
     await updateBlock(w.id, {
       ...(w.kind !== "actualReps" && { skipped: w.skipped }),
-      ...(w.kind !== "skipBlock" && { actualReps: w.reps === "" ? null : w.reps }),
+      ...(w.kind !== "skipBlock" && { [count]: w.reps === "" ? null : w.reps }),
     });
     return { ok: true };
   }

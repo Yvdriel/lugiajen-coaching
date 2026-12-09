@@ -643,6 +643,7 @@ export const trainingBlocks = pgTable(
     minutes: smallint("minutes"), // non-kata blocks only
     skipped: boolean("skipped").notNull().default(false),
     actualReps: smallint("actual_reps"), // overrides reps when set
+    actualRounds: smallint("actual_rounds"), // overrides rounds when set (blocks with rounds > 1)
     notes: text("notes"),
     coachNotes: text("coach_notes"),
   },

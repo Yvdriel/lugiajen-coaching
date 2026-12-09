@@ -23,6 +23,7 @@ import {
   sessionSummary,
   slotEnd,
   splitLabel,
+  stepperLabel,
   stepperLine,
   totalReps,
   weekSlots,
@@ -340,7 +341,7 @@ describe("rows", () => {
   it("kata row: rounds, single section, full kata, vest, notes", () => {
     expect(
       blockRow(block({ sections: [3], rounds: 2, restRepSec: 0, vest: true, notes: "50% – 100%" }), t).lines,
-    ).toEqual(["3/3, per ronde, 2 rondes", "2 min rust tussen de rondes, met vest", "50% – 100%"]);
+    ).toEqual(["3/3, 7 herh. per ronde", "2 min rust tussen de rondes, met vest", "50% – 100%"]);
     expect(
       blockRow(block({ split: "full", sections: [1], reps: 3, restRepSec: null, restSectionSec: 90 }), t).lines,
     ).toEqual(["Hele kata, in totaal", "90 s rust erna"]);
@@ -374,6 +375,23 @@ describe("rows", () => {
       ["Hoofdkata / techniek", ["main"]],
       ["Kata workout", ["wo"]],
     ]);
+  });
+
+  it("workout row counts rounds: 5 reps per round, 2 rounds", () => {
+    const wo = block({ sections: [1], reps: 5, rounds: 2, restRepSec: 0, restSectionSec: 90 });
+    expect(blockRow(wo, t)).toMatchObject({
+      lines: ["1/3, 5 herh. per ronde", "90 s rust tussen de rondes"],
+      value: "2 rondes",
+      changed: false,
+    });
+    expect(blockRow({ ...wo, actualRounds: 1 }, t)).toMatchObject({ value: "1 ronde", planNote: "plan 2 rondes" });
+    expect(stepperLabel(wo, t)).toBe("Rondes");
+    expect(stepperLine(wo, 2, t)).toBe("Gepland 2. Samen 10 herhalingen.");
+    expect(patchFields(repsPatch(wo, 2))).toEqual({ kind: "logBlock", id: "b", reps: "", skipped: "false" });
+    expect(applyPatch([session({ blocks: [wo] })], repsPatch(wo, 1))[0].blocks[0]).toMatchObject({
+      actualRounds: 1,
+      actualReps: null,
+    });
   });
 
   it("stepper line: total over rounds and sections, or not done", () => {

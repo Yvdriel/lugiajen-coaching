@@ -5,6 +5,7 @@ import {
   blockLoad,
   blockVolume,
   effectiveReps,
+  effectiveRounds,
   isKataBlock,
   isSessionDone,
   sessionVli,
@@ -104,7 +105,7 @@ function accumulate(sessions: SessionRow[], kataId: string): KataSince {
       touched = true;
       out.volume += blockVolume(b);
       out.load += blockLoad(b);
-      const perSection = effectiveReps(b) * b.rounds;
+      const perSection = effectiveReps(b) * effectiveRounds(b);
       for (const idx of b.sections) {
         const key = `${b.split}:${idx}`;
         out.perSection[key] = (out.perSection[key] ?? 0) + perSection;

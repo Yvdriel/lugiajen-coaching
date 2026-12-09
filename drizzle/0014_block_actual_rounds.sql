@@ -1,0 +1,1 @@
+ALTER TABLE "training_blocks" ADD COLUMN "actual_rounds" smallint;

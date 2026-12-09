@@ -32,6 +32,7 @@ export type VliBlock = {
   minutes: number | null;
   skipped: boolean;
   actualReps: number | null;
+  actualRounds?: number | null;
 };
 
 export type Vli = { volume: number; load: number; intensity: number | null };
@@ -54,6 +55,15 @@ export function effectiveReps(b: VliBlock): number {
   return b.actualReps ?? b.reps ?? 0;
 }
 
+export function effectiveRounds(b: VliBlock): number {
+  return b.actualRounds ?? b.rounds;
+}
+
+/** Blocks planned in rounds (workouts, reviews) are logged in rounds, not reps. */
+export function logsRounds(b: Pick<VliBlock, "rounds">): boolean {
+  return b.rounds > 1;
+}
+
 export function isKataBlock(b: VliBlock): b is KataBlock {
   return (
     b.kataId != null &&
@@ -66,7 +76,7 @@ export function isKataBlock(b: VliBlock): b is KataBlock {
 /** Volume = every performance of any section counts 1. */
 export function blockVolume(b: VliBlock): number {
   if (!isKataBlock(b) || b.skipped) return 0;
-  return effectiveReps(b) * b.rounds * b.sections.length;
+  return effectiveReps(b) * effectiveRounds(b) * b.sections.length;
 }
 
 /** Load = full-kata equivalents: volume scaled by section fraction. */
@@ -140,8 +150,9 @@ export function blockDurationSec(
   }
   if (missing.length > 0) return { seconds: null, missing };
   perRound += Math.max(0, b.sections.length - 1) * restSection;
+  const rounds = effectiveRounds(b);
   return {
-    seconds: b.rounds * perRound + Math.max(0, b.rounds - 1) * restSection,
+    seconds: rounds * perRound + Math.max(0, rounds - 1) * restSection,
     missing,
   };
 }

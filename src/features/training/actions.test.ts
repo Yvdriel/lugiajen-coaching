@@ -71,6 +71,7 @@ beforeEach(() => {
   vi.mocked(getBlockOwner).mockResolvedValue({
     sessionId: "s",
     athleteId: ATHLETE,
+    rounds: 1,
   });
 });
 
@@ -161,6 +162,14 @@ describe("logBlock", () => {
     expect(updateBlock).toHaveBeenCalledTimes(3);
   });
 
+  it("logs rounds, not reps, on a block planned in rounds", async () => {
+    vi.mocked(getBlockOwner).mockResolvedValue({ sessionId: "s", athleteId: ATHLETE, rounds: 2 });
+    await write({ kind: "logBlock", reps: "1", skipped: "false" });
+    expect(updateBlock).toHaveBeenLastCalledWith(ID, { skipped: false, actualRounds: 1 });
+    await write({ kind: "actualReps", reps: "" });
+    expect(updateBlock).toHaveBeenLastCalledWith(ID, { actualRounds: null });
+  });
+
   it("rejects out-of-range reps and another athlete's block", async () => {
     expect(
       await write({ kind: "logBlock", reps: "100", skipped: "false" }),
@@ -171,6 +180,7 @@ describe("logBlock", () => {
     vi.mocked(getBlockOwner).mockResolvedValue({
       sessionId: "s",
       athleteId: OTHER,
+      rounds: 1,
     });
     expect(
       await write({ kind: "logBlock", reps: "3", skipped: "false" }),

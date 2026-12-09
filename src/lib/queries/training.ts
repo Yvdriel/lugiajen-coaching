@@ -345,6 +345,7 @@ export async function updateBlock(
   patch: {
     skipped?: boolean;
     actualReps?: number | null;
+    actualRounds?: number | null;
     notes?: string | null;
     coachNotes?: string | null;
   },
@@ -533,11 +534,12 @@ export async function updateSessionAthleteNotes(
 /** Owner lookup for the coach/portal write guards. */
 export async function getBlockOwner(
   blockId: string,
-): Promise<{ sessionId: string; athleteId: string } | null> {
+): Promise<{ sessionId: string; athleteId: string; rounds: number } | null> {
   const [row] = await db
     .select({
       sessionId: trainingBlocks.sessionId,
       athleteId: trainingSessions.athleteId,
+      rounds: trainingBlocks.rounds,
     })
     .from(trainingBlocks)
     .innerJoin(

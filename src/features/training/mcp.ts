@@ -460,11 +460,12 @@ export function registerTrainingTools(server: McpServer): void {
     {
       title: "Update block",
       description:
-        "Log what actually happened for one block: skipped, actualReps (overrides planned reps), notes.",
+        "Log what actually happened for one block: skipped, actualReps (overrides planned reps), actualRounds (overrides planned rounds; the athlete logs rounds on blocks with rounds > 1), notes.",
       inputSchema: z.object({
         blockId: uuid,
         skipped: z.boolean().optional(),
         actualReps: z.number().int().min(0).max(50).nullable().optional(),
+        actualRounds: z.number().int().min(0).max(20).nullable().optional(),
         notes: z.string().max(2000).nullable().optional(),
         coachNotes: z.string().max(2000).nullable().optional(),
       }),

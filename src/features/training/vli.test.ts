@@ -47,6 +47,7 @@ describe("volume and load", () => {
 
   it("actualReps overrides reps; skipped block contributes nothing", () => {
     expect(blockVolume(kb({ reps: 10, actualReps: 6 }))).toBe(18);
+    expect(blockVolume(kb({ sections: [1], reps: 5, rounds: 2, actualRounds: 1 }))).toBe(5);
     expect(sessionVli([kb({ skipped: true })]).volume).toBe(0);
   });
 
