@@ -178,7 +178,7 @@ export function registerTrainingTools(server: McpServer): void {
     {
       title: "Athlete context",
       description:
-        "CALL THIS FIRST for any planning or analysis. One payload: profile + physical notes, repertoire with allowedSplits and latest scoring, active goals and open action items, last 3 competitions with reflections, all learnings (athlete + global), availability, section timings, active plan with this week's target, this week's sessions with computed VLI and duration, and the last 4 weeks of VLI.",
+        "CALL THIS FIRST for any planning or analysis. One payload: profile + physical notes, repertoire with allowedSplits and latest scoring, active goals and open action items, last 3 competitions with reflections, all learnings (athlete + global), the 20 latest coach notes (Notities log), availability, section timings, active plan with this week's target, this week's sessions with computed VLI and duration, and the last 4 weeks of VLI.",
       inputSchema: z.object({ athleteId: uuid }),
     },
     ({ athleteId }) =>

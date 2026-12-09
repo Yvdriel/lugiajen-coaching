@@ -1,7 +1,7 @@
 import { entryKataIds } from "@/features/competitions/entry";
 import { ENTRY_ROUNDS } from "@/features/competitions/schema";
 import { calculateAge, getCategories } from "@/lib/categories";
-import { getAthleteById } from "@/lib/queries/athletes";
+import { getAthleteById, getAthleteNotes } from "@/lib/queries/athletes";
 import { getAthleteReflections } from "@/lib/queries/competition-reflections";
 import { getAthleteCompetitions } from "@/lib/queries/competitions";
 import {
@@ -90,6 +90,7 @@ export async function getAthleteContext(athleteId: string, today: string) {
     competitions,
     reflections,
     learnings,
+    notesLog,
     availability,
     timings,
     timing,
@@ -103,6 +104,7 @@ export async function getAthleteContext(athleteId: string, today: string) {
     getAthleteCompetitions(athleteId),
     getAthleteReflections(athleteId),
     listLearnings({ athleteId, includeGlobal: true, limit: 200 }),
+    getAthleteNotes(athleteId),
     listAvailability(athleteId),
     listTimings(athleteId),
     getTimingLookup(athleteId),
@@ -158,6 +160,7 @@ export async function getAthleteContext(athleteId: string, today: string) {
       const card = cardByKata.get(r.kataId) ?? null;
       const s = series.get(r.kataId) ?? [];
       return {
+        athleteKataId: r.id,
         kataId: r.kataId,
         kataName: r.kataName,
         category: r.category,
@@ -244,6 +247,9 @@ export async function getAthleteContext(athleteId: string, today: string) {
       createdAt: l.createdAt,
       global: l.athleteId === null,
     })),
+    recentNotes: notesLog
+      .slice(0, 20)
+      .map((n) => ({ id: n.id, body: n.body, createdAt: n.createdAt })),
     availability,
     timings: timings.map((t) => ({
       kataId: t.kataId,

@@ -9,7 +9,7 @@ Method and formulas: invoke `kata-methodology`. Data: the lugiajen MCP server. C
 
 ## 1. Always first
 
-Call `get_athlete_context` for the athlete (`list_athletes` to find the id). Read, in this order: `learnings` (what past sessions taught), `athlete.physicalNotes`, `repertoire` (`allowedSplits`, `latestOverall`, `latestCard.priorityImprovements`), `goals` and `openActions`, `competitions` (last three, with reflections), `availability`, `activePlan.thisWeek.target`, `recentWeeks`, `timings`. Done when you can state in one line where the athlete stands: phase, this week's target vs actual load, the top technical priority, and the next competition.
+Call `get_athlete_context` for the athlete (`list_athletes` to find the id). Read, in this order: `learnings` (what past sessions taught), `recentNotes` (coach observations, newest first), `athlete.physicalNotes`, `repertoire` (`allowedSplits`, `latestOverall`, `latestCard.priorityImprovements`), `goals` and `openActions`, `competitions` (last three, with reflections), `availability`, `activePlan.thisWeek.target`, `recentWeeks`, `timings`. Done when you can state in one line where the athlete stands: phase, this week's target vs actual load, the top technical priority, and the next competition.
 
 ## 2. New plan
 
