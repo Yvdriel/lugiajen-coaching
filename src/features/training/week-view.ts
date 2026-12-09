@@ -52,13 +52,13 @@ export function planWeekOf(
   return i === -1 ? null : { index: i + 1, character: sorted[i].character };
 }
 
-/** Top-right corner of a grid cell: "×10 / third", "7 rondes" or "20 min". */
+/** Top-right corner of a grid cell: "×10 / third", "2 sets" or "20 min". */
 export function cellSummary(b: BlockRow): string {
   if (!isKataBlock(b)) return b.minutes == null ? "" : `${b.minutes} min`;
   if (logsRounds(b))
     return b.actualRounds == null
-      ? `${b.rounds} rondes`
-      : `${b.actualRounds}/${b.rounds} rondes`;
+      ? `${b.rounds} sets`
+      : `${b.actualRounds}/${b.rounds} sets`;
   return `${repsLabel(b)} / ${b.split}`;
 }
 

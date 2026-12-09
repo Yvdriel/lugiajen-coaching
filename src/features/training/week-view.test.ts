@@ -90,7 +90,7 @@ describe("planWeekOf", () => {
 describe("labels", () => {
   it("cellSummary", () => {
     expect(cellSummary(block({}))).toBe("×10 / third");
-    expect(cellSummary(block({ rounds: 7 }))).toBe("7 rondes");
+    expect(cellSummary(block({ rounds: 7 }))).toBe("7 sets");
     expect(cellSummary(block({ kataId: null, minutes: 20 }))).toBe("20 min");
   });
   it("sectionsArrow and repsLabel", () => {

@@ -184,7 +184,7 @@ export function diffSummary(s: SessionWithVli, t: T): string | null {
       const name = b.kataName ?? "";
       if (v === 0) parts.push(fill(t.screen.diffNotDone, { name }));
       else if (v !== plan)
-        parts.push(fill(t.screen.diffReps, { name, value: countValue(b, v, t), plan: countValue(b, plan, t) }));
+        parts.push(fill(t.screen.diffReps, { name, value: countValue(v), plan: countValue(plan) }));
     } else if (b.skipped) {
       parts.push(fill(t.screen.diffNotDone, { name: blockRow(b, t).name }));
     }
