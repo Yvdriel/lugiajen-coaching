@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   badges,
   countText,
@@ -8,6 +8,7 @@ import {
   statusText,
   title,
 } from "@/components/training/session-view";
+import { RestPills, SwitchItem, WorkoutHeaderItem } from "@/components/training/rest-pills";
 import { Group, List, Row, StatTile, Surface } from "@/components/ui/grouped-list";
 import { DoneBadge } from "@/components/ui/marks";
 import type { SessionWithVli } from "@/features/training/context";
@@ -99,22 +100,24 @@ export async function SessionDetail({
       {blockGroups(s.blocks, t).map((g) => (
         <Group key={g.part} heading={g.head}>
           <List>
+            {g.header ? <WorkoutHeaderItem header={g.header} t={t} /> : null}
             {g.rows.map((r) => {
               const b = byId.get(r.id);
               const controls = b && blockControls ? blockControls(b) : null;
               const coachNote = reader.mode === "coach" ? b?.coachNotes : null;
-              return (
+              const row = (
                 <Row
                   key={r.id}
                   label={r.name}
                   secondary={
-                    r.lines.length > 0 ? (
+                    r.lines.length > 0 || r.rest ? (
                       <>
                         {r.lines.map((line, i) => (
                           <span key={`${i}-${line}`} className="block">
                             {line}
                           </span>
                         ))}
+                        {r.rest ? <RestPills rest={r.rest} t={t} /> : null}
                       </>
                     ) : undefined
                   }
@@ -128,6 +131,14 @@ export async function SessionDetail({
                   ) : null}
                   {controls ? <div className="flex flex-wrap items-center gap-x-5 gap-y-1">{controls}</div> : null}
                 </Row>
+              );
+              return r.switchAfter ? (
+                <Fragment key={r.id}>
+                  {row}
+                  <SwitchItem time={r.switchAfter} t={t} />
+                </Fragment>
+              ) : (
+                row
               );
             })}
           </List>
