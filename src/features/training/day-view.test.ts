@@ -421,12 +421,23 @@ describe("rows", () => {
     ]);
   });
 
-  it("workout: mixed rests keep rest per row, no header", () => {
+  it("workout: mixed rests keep rest per row, header has badges only", () => {
     const [g] = blockGroups([ladder({ id: "a" }), ladder({ id: "b", restSectionSec: 60 })], t);
-    expect(g.header).toBeNull();
+    expect(g.header).toEqual({ badges: ["Ladder", "50-100-50-100-100%"], rest: null });
     expect(g.rows.map((r) => [r.rest, r.switchAfter])).toEqual([
       [{ rep: null, set: "90 s" }, "90 s"],
       [{ rep: null, set: "1 min" }, null],
+    ]);
+  });
+
+  it("EMOM: badge, rest per row, kata switch from rest between sets", () => {
+    const emom = (o: Partial<BlockRow>) =>
+      block({ part: 6, format: "emom", sections: [3], reps: 8, rounds: 1, restSectionSec: 120, ...o });
+    const [g] = blockGroups([emom({ id: "a", restRepSec: 45 }), emom({ id: "b", restRepSec: 36 })], t);
+    expect(g.header).toEqual({ badges: ["EMOM"], rest: null });
+    expect(g.rows.map((r) => [r.rest, r.switchAfter])).toEqual([
+      [{ rep: "45 s", set: null }, "2 min"],
+      [{ rep: "36 s", set: null }, null],
     ]);
   });
 

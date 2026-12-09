@@ -226,8 +226,8 @@ export type DayRow = {
   switchAfter: string | null; // "90 s": kata switch to the next workout kata
 };
 
-/** Workout card header: format badges and the rest shared by its kata blocks. */
-export type GroupHeader = { badges: string[]; rest: RestPair };
+/** Workout card header: format badges, and the rest when all its kata blocks share it. */
+export type GroupHeader = { badges: string[]; rest: RestPair | null };
 
 export type DayGroup = { part: number; head: string; header: GroupHeader | null; rows: DayRow[] };
 
@@ -339,18 +339,22 @@ function formatBadges(format: BlockRow["format"], t: T): string[] {
   return format === "quarter_kata" ? [name, t.day.ladderPattern] : [name];
 }
 
-/** Header for a workout whose kata blocks share format and rests; else null. */
+/**
+ * Header for a workout whose kata blocks share a format: its badges, plus the
+ * rest when every block has the same (EMOM rest per rep differs per kata).
+ */
 function workoutHeader(blocks: BlockRow[], t: T): GroupHeader | null {
   const kata = blocks.filter((b) => isKataBlock(b));
   if (kata.length === 0) return null;
   const [first] = kata;
-  const same = kata.every(
+  if (!kata.every((b) => b.format === first.format)) return null;
+  const sameRest = kata.every(
     (b) =>
-      b.format === first.format &&
-      (b.restRepSec ?? 0) === (first.restRepSec ?? 0) &&
-      (b.restSectionSec ?? 0) === (first.restSectionSec ?? 0),
+      (b.restRepSec ?? 0) === (first.restRepSec ?? 0) && (b.restSectionSec ?? 0) === (first.restSectionSec ?? 0),
   );
-  return same ? { badges: formatBadges(first.format, t), rest: restPair(first) } : null;
+  const badges = formatBadges(first.format, t);
+  const rest = sameRest ? restPair(first) : null;
+  return badges.length > 0 || rest ? { badges, rest } : null;
 }
 
 /** Workout rows: the kata switch after a kata row equals its rest between sets. */
@@ -373,7 +377,7 @@ export function blockGroups(blocks: BlockRow[], t: T): DayGroup[] {
     if (part === WORKOUT_PART) {
       header = workoutHeader(own, t);
       rows = withSwitches(own, rows);
-      if (header) rows = rows.map((r) => ({ ...r, rest: null }));
+      if (header?.rest) rows = rows.map((r) => ({ ...r, rest: null }));
     }
     return { part, head: t.parts[part as keyof T["parts"]] ?? "", header, rows };
   });

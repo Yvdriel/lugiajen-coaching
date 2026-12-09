@@ -22,7 +22,7 @@ Call `get_athlete_context` for the athlete (`list_athletes` to find the id). Rea
 
 1. One session per `availability` slot. Coach-led slots carry the technical work (part 5); other slots carry review and workouts.
 2. Part 5: one kata per day, rotating the repertoire so every competition kata gets a technical day; part 6: three other kata in a catalog format. Weakest `latestOverall` gets the coach-led day.
-3. Every kata block uses a split in that kata's `allowedSplits`. Category B defaults to thirds. Review and technical blocks: reps per section × 1 round (all reps of a section, then the next). Ladder workout: one `quarter_kata` block per kata, `reps` 5, `rounds` = sets, `restRepSec` 0, `restSectionSec` = rest between sets, which is also the kata switch.
+3. Every kata block uses a split in that kata's `allowedSplits`. Category B defaults to thirds. Review and technical blocks: reps per section × 1 round (all reps of a section, then the next). Ladder workout: one `quarter_kata` block per kata, `reps` 5, `rounds` = sets, `restRepSec` 0, `restSectionSec` = rest between sets, which is also the kata switch. EMOM: one `emom` block per kata, `reps` = minutes, `restRepSec` = rest left in the minute, `restSectionSec` = kata switch (120).
 4. Every session has a part 2 block (S&C) or a stated reason it is absent. Include the part 1 warm-up as a block with minutes.
 5. Load per kata per session ≤ 10; weekly total against `activePlan.thisWeek.target`.
 6. `create_sessions` with `athleteIds` (group training = all attendees) and the blocks. Omit `planId`; it attaches to the active plan. `title` is the badge line on the athlete's day header: short, `·`-separated, e.g. `Priority kata · S&C warm-up`.

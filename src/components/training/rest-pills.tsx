@@ -72,7 +72,7 @@ export function WorkoutHeaderItem({ header, t, className }: { header: GroupHeade
           ))}
         </span>
       ) : null}
-      <RestPills rest={header.rest} t={t} className="pt-0" />
+      {header.rest ? <RestPills rest={header.rest} t={t} className="pt-0" /> : null}
     </li>
   );
 }
