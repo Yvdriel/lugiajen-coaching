@@ -14,6 +14,15 @@ import {
   getFeedbackGoalsByFeedbackIds,
   getFeedbackKataRatingsByAthlete,
 } from "@/lib/queries/feedback";
+import {
+  getTranscriptsByFeedbackIds,
+  type TranscriptRow,
+} from "@/lib/queries/transcripts";
+import {
+  settledStatus,
+  speakerNamer,
+  toPlainText,
+} from "@/features/transcripts/segments";
 import { getKataLibrary } from "@/lib/queries/kata";
 import {
   getLatestCardsPerKata,
@@ -121,6 +130,18 @@ function competitionDays(
 ): { date: string; endDate: string | null } | null {
   if (endDate && endDate < date) return null;
   return { date, endDate: endDate && endDate > date ? endDate : null };
+}
+
+// The recorded gesprek as text ("Name: what they said" per turn). Null while there is
+// no finished transcript; speakers the coach has not named read "Spreker N".
+function transcriptForMcp(row: TranscriptRow | undefined) {
+  if (!row || settledStatus(row) !== "ready") return null;
+  const nameOf = speakerNamer(row.segments, row.speakerNames, (n) => `Spreker ${n}`);
+  return {
+    language: row.language,
+    durationSec: row.durationSec,
+    text: toPlainText(row.segments, nameOf),
+  };
 }
 
 export function registerCoachingTools(server: McpServer): void {
@@ -478,22 +499,26 @@ export function registerCoachingTools(server: McpServer): void {
     {
       title: "List feedback gesprekken",
       description:
-        "All parent-meeting forms for an athlete, newest first, with goals (status), action items (coach disposition) and the athlete's kata self-ratings. includeDrafts adds forms still awaiting the athlete.",
+        "All parent-meeting forms for an athlete, newest first, with goals (status), action items (coach disposition) and the athlete's kata self-ratings. transcript is the recorded meeting as text, one \"Speaker: text\" turn per line (null when the gesprek was not recorded); it is what was literally said, the form fields are what the coach wrote down. includeDrafts adds forms still awaiting the athlete; includeTranscripts=false leaves the transcripts out.",
       inputSchema: z.object({
         athleteId: uuid,
         includeDrafts: z.boolean().default(false),
+        includeTranscripts: z.boolean().default(true),
       }),
     },
-    ({ athleteId, includeDrafts }) =>
+    ({ athleteId, includeDrafts, includeTranscripts }) =>
       guard(async () => {
         const forms = includeDrafts
           ? await getFeedbackForms(athleteId)
           : await getCompletedFeedbackForms(athleteId);
         const ids = forms.map((f) => f.id);
-        const [goals, actions, ratings] = await Promise.all([
+        const [goals, actions, ratings, transcripts] = await Promise.all([
           getFeedbackGoalsByFeedbackIds(ids),
           getFeedbackActionItemsByFeedbackIds(ids),
           getFeedbackKataRatingsByAthlete(athleteId),
+          includeTranscripts
+            ? getTranscriptsByFeedbackIds(ids)
+            : Promise.resolve(new Map<string, TranscriptRow>()),
         ]);
         return ok(
           forms.map((f) => ({
@@ -502,6 +527,7 @@ export function registerCoachingTools(server: McpServer): void {
             goals: goals.get(f.id) ?? [],
             actionItems: actions.get(f.id) ?? [],
             kataRatings: ratings.get(f.id) ?? [],
+            transcript: transcriptForMcp(transcripts.get(f.id)),
           })),
         );
       }),

@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   real,
@@ -115,6 +116,13 @@ export const clipContextTypeEnum = pgEnum("clip_context_type", [
   "athlete_kata",
 ]);
 export const clipAddedByEnum = pgEnum("clip_added_by", ["coach", "athlete"]);
+// Gesprek recording: `transcribing` from the upload until the text is back.
+export const transcriptStatusEnum = pgEnum("transcript_status", [
+  "transcribing",
+  "ready",
+  "failed",
+]);
+export const transcriptLanguageEnum = pgEnum("transcript_language", ["nl", "en"]);
 
 // ── Training enums ────────────────────────────────────────────────────────────
 // Split = how a kata is cut for training (CONTEXT.md). Size: full 1, half 2, third 3, quarter 4.
@@ -805,6 +813,53 @@ export const feedbackClips = pgTable(
   (t) => [
     uniqueIndex("feedback_clips_feedback_clip_idx").on(t.feedbackId, t.clipId),
     index("feedback_clips_feedback_order_idx").on(t.feedbackId, t.sortOrder),
+  ],
+);
+
+// ── feedback_transcripts (recorded gesprek → text) ────────────────────────────
+// One recording per gesprek, coach-only. The audio sits in private Blob storage only
+// while the row is `transcribing` or `failed`; a `ready` row holds the text and its
+// audio is deleted. `feedbackId` is null between the upload and the save of a new
+// gesprek (the form posts the transcript id; the save links it).
+export type TranscriptSegment = {
+  /** Seconds from the start of the recording. */
+  start: number;
+  end: number;
+  /** The transcriber's speaker id (`speaker_1`); names live in `speakerNames`. */
+  speaker: string;
+  text: string;
+};
+
+export const feedbackTranscripts = pgTable(
+  "feedback_transcripts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    athleteId: uuid("athlete_id")
+      .notNull()
+      .references(() => athletes.id, { onDelete: "cascade" }),
+    feedbackId: uuid("feedback_id").references(() => feedbackForms.id, {
+      onDelete: "cascade",
+    }),
+    status: transcriptStatusEnum("status").notNull().default("transcribing"),
+    language: transcriptLanguageEnum("language").notNull().default("nl"),
+    durationSec: integer("duration_sec").notNull(),
+    // Private Blob pathname; null once the audio is deleted.
+    audioPathname: text("audio_pathname"),
+    segments: jsonb("segments").$type<TranscriptSegment[]>().notNull().default([]),
+    // Speaker id → the name the coach picked ("Coach", the athlete, "Ouder").
+    speakerNames: jsonb("speaker_names")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("feedback_transcripts_feedback_idx").on(t.feedbackId),
+    index("feedback_transcripts_athlete_idx").on(t.athleteId),
   ],
 );
 

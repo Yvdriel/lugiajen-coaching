@@ -578,3 +578,14 @@ Postgres and are read and written by Claude Code and Codex through the MCP route
 - Feedback gesprekken are written in the app UI only; MCP reads them. Competitions, scoring cards and repertoire are writable through MCP as well.
 - Learnings are append-only; the coach deletes wrong ones under Notities.
 - Training UI: `/athletes/[id]/training` (coach) and `/athlete/view/[token]/training` (portal), views `week | agenda | progress`, plus `/[sessionId]` detail (coach). The portal route without `view` is the mobile day flow (`src/components/training/day-flow.tsx`, decisions in `src/features/training/day-view.ts`): today by default, `?date=YYYY-MM-DD` picks the day, `?session=<id>` the session when a day has several; Saturday and Sunday are one slot there (one strip cell, either date selects it, its sessions can be logged from the Saturday, see `loggableFrom`); Friday is its own day; portal `/[sessionId]` redirects there. Shared loader `src/features/training/page-data.ts`, components `src/components/training/*`. Portal writes are limited to logging a block or session, skip and athlete notes (`src/features/training/actions.ts`); session structure stays MCP-written.
+
+## Gesprek transcript (added 2026-12-18)
+
+The coach can record a feedback gesprek in the gesprek form; it becomes a transcript with speaker labels, coach-only (never read it from a portal route).
+
+- Flow: the browser records (`src/components/forms/gesprek-recorder.tsx`), uploads straight to a private Vercel Blob store through the token route `src/app/api/transcripts/upload/route.ts`, then `startTranscription` (`src/features/transcripts/actions.ts`) stores a `feedback_transcripts` row and runs Mistral Voxtral in `after()` (`run.ts`, `mistral.ts`). On success the audio is deleted at once and only the text stays; on failure the audio is kept for a retry.
+- Recorder states are one pure reducer, `src/features/transcripts/recorder-state.ts`; segment, speaker and path helpers are in `segments.ts`. Both are unit-tested.
+- A new gesprek has no id while recording: the form posts `transcriptId` and the save links it (`linkTranscript` in `src/features/feedback/actions.ts`). Recordings never linked are dropped after a day by the daily cron (`deleteOrphanTranscripts`).
+- The language (`nl` or `en`) is picked before recording and sent to the transcriber. Kata names and the athlete's first name go along as `context_bias`.
+- Reading: the gesprek detail page (`?view=transcript`) and MCP `list_feedback` (`transcript.text`, one "Speaker: text" turn per line).
+- Env: `MISTRAL_API_KEY`, `BLOB_READ_WRITE_TOKEN`. Without both the recorder is not shown.

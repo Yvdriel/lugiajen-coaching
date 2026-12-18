@@ -10,6 +10,7 @@ import {
   competitionAthleteReflection,
   feedbackForms,
   feedbackKataRatings,
+  feedbackTranscripts,
 } from "@/db/schema";
 import { resolveRecipient } from "@/features/athletes/consent";
 import { auth } from "@/lib/auth";
@@ -110,6 +111,25 @@ async function runBatch(stmts: Stmt[]): Promise<void> {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The recorder registers a recording before a new gesprek exists; the form posts its
+// id and the save attaches it. Only an unlinked recording of this athlete matches.
+function linkTranscript(formData: FormData, athleteId: string, feedbackId: string): Stmt[] {
+  const transcriptId = String(formData.get("transcriptId") ?? "");
+  if (!UUID_RE.test(transcriptId)) return [];
+  return [
+    db
+      .update(feedbackTranscripts)
+      .set({ feedbackId })
+      .where(
+        and(
+          eq(feedbackTranscripts.id, transcriptId),
+          eq(feedbackTranscripts.athleteId, athleteId),
+          isNull(feedbackTranscripts.feedbackId),
+        ),
+      ),
+  ];
+}
 
 export type FeedbackFormState = {
   ok: boolean;
@@ -269,7 +289,7 @@ export async function createFeedback(
   const parent = db
     .insert(feedbackForms)
     .values({ ...toValues(parsed.data), id, athleteId, completedAt: now });
-  await runBatch([parent, ...children.stmts]);
+  await runBatch([parent, ...children.stmts, ...linkTranscript(formData, athleteId, id)]);
 
   revalidatePath(`/athletes/${athleteId}`);
   redirect(`/athletes/${athleteId}/feedback/${id}`);
@@ -305,7 +325,7 @@ export async function updateFeedback(
     .update(feedbackForms)
     .set(toValues(parsed.data))
     .where(eq(feedbackForms.id, id));
-  await runBatch([parent, ...children.stmts]);
+  await runBatch([parent, ...children.stmts, ...linkTranscript(formData, athleteId, id)]);
 
   revalidatePath(`/athletes/${athleteId}`);
   redirect(`/athletes/${athleteId}/feedback/${id}`);
@@ -579,7 +599,7 @@ export async function completeFeedback(
     .update(feedbackForms)
     .set({ ...toValues(parsed.data), status: "completed", completedAt: new Date() })
     .where(eq(feedbackForms.id, id));
-  await runBatch([parent, ...children.stmts]);
+  await runBatch([parent, ...children.stmts, ...linkTranscript(formData, athleteId, id)]);
 
   revalidatePath(`/athletes/${athleteId}`);
   redirect(`/athletes/${athleteId}/feedback/${id}`);

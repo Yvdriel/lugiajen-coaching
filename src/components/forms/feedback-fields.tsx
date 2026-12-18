@@ -17,6 +17,11 @@ import {
   useForm,
   useFormContext,
 } from "react-hook-form";
+import {
+  RecorderCard,
+  RecorderGroup,
+  RecorderProvider,
+} from "@/components/forms/gesprek-recorder";
 import { PrimaryButton, TextButton, TextLink } from "@/components/ui/actions";
 import { FOCUS } from "@/components/ui/focus";
 import {
@@ -57,6 +62,7 @@ import {
   reviewGoalMomentumField,
   reviewGoalReasonField,
 } from "@/features/feedback/schema";
+import type { InitialTranscript } from "@/features/transcripts/recorder-state";
 import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import type { Messages } from "@/messages";
@@ -1226,6 +1232,11 @@ export type FeedbackFormShellProps = {
    * keeps the column's width. It sits inside the `<form>`: no inputs or submit buttons.
    */
   after?: ReactNode;
+  /**
+   * Record the gesprek for a transcript: pass it when recording is set up, with the
+   * gesprek's existing transcript or null. Left out: no recorder.
+   */
+  recorder?: { initial: InitialTranscript | null };
 };
 
 export type FeedbackTemplateProps = Omit<
@@ -1270,6 +1281,7 @@ export function FeedbackFormShell({
   header,
   templateChoice,
   after,
+  recorder,
 }: FeedbackFormShellProps) {
   const nl = useMessages();
   const t = nl.feedback.form;
@@ -1293,6 +1305,8 @@ export function FeedbackFormShell({
     }
   }, [state, setError]);
 
+  const screen = header !== undefined;
+
   const main = (
     <>
       <HeaderFields
@@ -1302,6 +1316,7 @@ export function FeedbackFormShell({
         templateChoice={templateChoice}
         confirmTemplateSwitch={touched}
       />
+      {recorder ? <RecorderGroup className={screen ? "lg:hidden" : undefined} /> : null}
       {review ? <ReviewPanel review={review} fieldErrors={state.fieldErrors} /> : null}
       {children(register, errors)}
     </>
@@ -1335,7 +1350,45 @@ export function FeedbackFormShell({
     </Dock>
   );
 
-  const screen = header !== undefined;
+  const panel = (
+    <SidePanel
+      label={t.agreements}
+      title={t.agreements}
+      meta={t.agreementsHint}
+      // With the recorder card above it, the sheet is the rest of the sticky column.
+      className={recorder ? "lg:static lg:m-0 lg:h-auto lg:min-h-0 lg:w-auto lg:flex-1 xl:w-auto" : undefined}
+    >
+      {sheet}
+      {dock}
+    </SidePanel>
+  );
+
+  const body = screen ? (
+    <Screen>
+      <ScreenMain>
+        {header}
+        {main}
+        {after}
+      </ScreenMain>
+      {recorder ? (
+        <div className="contents lg:sticky lg:top-4 lg:my-4 lg:mr-4 lg:flex lg:h-[calc(100dvh-2rem)] lg:w-[340px] lg:flex-none lg:flex-col lg:gap-4 xl:w-[360px]">
+          <RecorderCard className="max-lg:hidden" />
+          {panel}
+        </div>
+      ) : (
+        panel
+      )}
+    </Screen>
+  ) : (
+    <>
+      {main}
+      <Group heading={t.agreements}>
+        <Surface className="flex flex-col gap-5">{sheet}</Surface>
+      </Group>
+      {dock}
+      {after}
+    </>
+  );
 
   return (
     <FormProvider {...methods}>
@@ -1352,27 +1405,12 @@ export function FeedbackFormShell({
         <input type="hidden" name="athleteId" value={athleteId} />
         {feedbackId ? <input type="hidden" name="id" value={feedbackId} /> : null}
 
-        {screen ? (
-          <Screen>
-            <ScreenMain>
-              {header}
-              {main}
-              {after}
-            </ScreenMain>
-            <SidePanel label={t.agreements} title={t.agreements} meta={t.agreementsHint}>
-              {sheet}
-              {dock}
-            </SidePanel>
-          </Screen>
+        {recorder ? (
+          <RecorderProvider athleteId={athleteId} feedbackId={feedbackId} initial={recorder.initial}>
+            {body}
+          </RecorderProvider>
         ) : (
-          <>
-            {main}
-            <Group heading={t.agreements}>
-              <Surface className="flex flex-col gap-5">{sheet}</Surface>
-            </Group>
-            {dock}
-            {after}
-          </>
+          body
         )}
       </form>
     </FormProvider>
