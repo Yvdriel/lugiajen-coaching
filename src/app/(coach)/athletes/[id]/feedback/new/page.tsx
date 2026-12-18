@@ -22,6 +22,7 @@ import {
   recommendedFormType,
 } from "@/features/feedback/form-type";
 import { loadReview } from "@/features/feedback/review";
+import { transcriptionConfigured } from "@/features/transcripts/mistral";
 import {
   blankFeedbackValues,
   kataRatingValues,
@@ -152,6 +153,7 @@ export default async function NewFeedbackPage({
     submitLabel: f.save,
     header,
     templateChoice,
+    recorder: transcriptionConfigured() ? { initial: null } : undefined,
   };
 
   return formType === "U12" ? (

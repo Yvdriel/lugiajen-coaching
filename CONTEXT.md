@@ -77,5 +77,8 @@ Append-only WKF criteria assessment of one athlete on one kata at one date.
 **Feedback gesprek**:
 Parent meeting form (U12 / CADET / JUNIOR / SENIOR) with goals and action items.
 
+**Transcript**:
+What was literally said in a recorded feedback gesprek, as speaker turns. Coach-only; the audio is not kept.
+
 **Repertoire**:
 The kata an athlete trains, with round order for those used in competition.
