@@ -1,6 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { athletes, feedbackForms } from "@/db/schema";
 import { resolveRecipient } from "@/features/athletes/consent";
+import { deleteOrphanTranscripts } from "@/features/transcripts/run";
 import { db } from "@/lib/db";
 import { sendPrepareInvite } from "@/lib/email/send";
 import { env } from "@/lib/env";
@@ -80,5 +81,8 @@ export async function GET(req: Request): Promise<Response> {
     sent++;
   }
 
-  return Response.json({ sent, skipped, candidates: rows.length });
+  // Same daily run: drop recordings that never got attached to a saved gesprek.
+  const orphanTranscripts = await deleteOrphanTranscripts(now);
+
+  return Response.json({ sent, skipped, candidates: rows.length, orphanTranscripts });
 }

@@ -36,6 +36,11 @@ const EnvSchema = z.object({
   CLOUDFLARE_STREAM_SIGNING_KEY_ID: z.string().min(1).optional(),
   CLOUDFLARE_STREAM_SIGNING_KEY_PEM: z.string().min(1).optional(),
   CLOUDFLARE_STREAM_WEBHOOK_SECRET: z.string().min(1).optional(),
+  // Gesprek recordings: Mistral transcribes, private Vercel Blob holds the audio
+  // until the text is back. Optional so the app boots without them; the recorder
+  // is hidden when either is missing.
+  MISTRAL_API_KEY: z.string().min(1).optional(),
+  BLOB_READ_WRITE_TOKEN: z.string().min(1).optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
