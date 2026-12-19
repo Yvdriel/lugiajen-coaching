@@ -1,0 +1,1 @@
+ALTER TABLE "competitions" ADD COLUMN "end_date" date;

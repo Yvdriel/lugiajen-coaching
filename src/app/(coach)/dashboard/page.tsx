@@ -10,6 +10,7 @@ import { athleteTabHref } from "@/components/layout/athlete-tabs";
 import { PillLink, PlusIcon, TextLink } from "@/components/ui/actions";
 import { EmptyLine, Group, List, Row } from "@/components/ui/grouped-list";
 import { PageHeader, Screen, ScreenMain } from "@/components/ui/screen";
+import { formatDays, isUpcoming, lastDay } from "@/features/competitions/dates";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
 import {
@@ -45,10 +46,10 @@ export default async function DashboardPage() {
   const today = now.toISOString().slice(0, 10);
 
   const upcoming = competitions
-    .filter((c) => c.date >= today)
+    .filter((c) => isUpcoming(c, today))
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, UPCOMING_SHOWN);
-  const lastPast = competitions.find((c) => c.date < today) ?? null;
+  const lastPast = competitions.find((c) => !isUpcoming(c, today)) ?? null;
   const lastEntries = lastPast ? await getCompetitionEntries(lastPast.id) : [];
   const best = lastEntries
     .filter((e) => e.entry.resultPlacement != null)
@@ -58,11 +59,17 @@ export default async function DashboardPage() {
 
   const participants = (n: number) =>
     n === 1 ? d.oneParticipant : fill(d.participants, { n });
+  // The year only when it is not this one: "20 t/m 21 maart", "6 maart 2028".
   const competitionMeta = (c: {
     date: string;
+    endDate: string | null;
     competitionType: keyof typeof nl.competition.types;
   }) =>
-    `${shortDate(c.date, locale, "long", now)}, ${nl.competition.types[c.competitionType].toLocaleLowerCase(locale)}`;
+    `${formatDays(c, locale, nl.competition.ui.dateRange, {
+      day: "numeric",
+      month: "long",
+      ...(lastDay(c).slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    })}, ${nl.competition.types[c.competitionType].toLocaleLowerCase(locale)}`;
 
   // Longest ago first; athletes without a gesprek lead.
   const meetings = [...cards].sort((a, b) => {

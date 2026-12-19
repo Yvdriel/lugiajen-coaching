@@ -208,6 +208,7 @@ export async function getAthleteContext(athleteId: string, today: string) {
         competitionId: e.competitionId,
         name: row.competitionName,
         date: row.competitionDate,
+        endDate: row.competitionEndDate,
         type: row.competitionType,
         category: e.category,
         placement: e.resultPlacement,

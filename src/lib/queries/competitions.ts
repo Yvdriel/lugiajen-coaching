@@ -112,6 +112,8 @@ export type AthleteCompetitionRow = {
   entry: CompetitionEntry;
   competitionName: string;
   competitionDate: string;
+  /** Last day of a competition of several days, else null. */
+  competitionEndDate: string | null;
   competitionType: CompetitionType;
 };
 
@@ -124,6 +126,7 @@ export function getAthleteCompetitions(
       entry: competitionEntries,
       competitionName: competitions.name,
       competitionDate: competitions.date,
+      competitionEndDate: competitions.endDate,
       competitionType: competitions.competitionType,
     })
     .from(competitionEntries)

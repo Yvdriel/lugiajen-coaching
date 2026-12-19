@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { isUpcoming } from "@/features/competitions/dates";
 import { ENTRY_ROUNDS } from "@/features/competitions/schema";
 import { computeOverall } from "@/features/scoring/criteria";
 import { scoringCardSchema } from "@/features/scoring/schema";
@@ -29,6 +30,7 @@ import {
   addCompetitionEntry,
   assignKata,
   createCompetition,
+  deleteCompetition,
   createScoringCard,
   getCompetitionDetail,
   listAllScoringCards,
@@ -109,6 +111,18 @@ function entryView(e: Record<string, unknown>, kataNames: Map<string, string>) {
   };
 }
 
+/**
+ * The stored days of a competition: `endDate` only when it is after `date`. Null
+ * when the end is before the start.
+ */
+function competitionDays(
+  date: string,
+  endDate: string | null | undefined,
+): { date: string; endDate: string | null } | null {
+  if (endDate && endDate < date) return null;
+  return { date, endDate: endDate && endDate > date ? endDate : null };
+}
+
 export function registerCoachingTools(server: McpServer): void {
   // ── Competitions ────────────────────────────────────────────────────────────
 
@@ -117,7 +131,7 @@ export function registerCoachingTools(server: McpServer): void {
     {
       title: "List competitions",
       description:
-        "Competitions with all entries (athlete, category, kata per round with win/loss, placement, feedback, coach notes, athlete reflection). Defaults to the last 12 months and everything upcoming. athleteId narrows to that athlete's entries.",
+        "Competitions with all entries (athlete, category, kata per round with win/loss, placement, feedback, coach notes, athlete reflection). date is the first day; endDate the last day of a competition of several days, else null. upcoming stays true until the last day has passed. Defaults to the last 12 months and everything upcoming. athleteId narrows to that athlete's entries.",
       inputSchema: z.object({
         from: isoDate.optional(),
         to: isoDate.optional(),
@@ -139,7 +153,7 @@ export function registerCoachingTools(server: McpServer): void {
         return ok(
           comps.map((c) => ({
             ...c,
-            upcoming: c.date >= today,
+            upcoming: isUpcoming(c, today),
             entries: c.entries.map((e) => entryView(e, names)),
           })),
         );
@@ -170,28 +184,37 @@ export function registerCoachingTools(server: McpServer): void {
     {
       title: "Create competition",
       description:
-        "Create a competition (name, date, type club|regional|national|international, location, notes). Returns competitionId; use it as create_plan.targetCompetitionId.",
+        "Create a competition (name, date, type club|regional|national|international, location, notes). date is the first day; give endDate (the last day) only for a competition of several days. Returns competitionId; use it as create_plan.targetCompetitionId.",
       inputSchema: z.object({
         name: z.string().min(1).max(200),
         date: isoDate,
+        endDate: isoDate.optional(),
         competitionType,
         location: z.string().max(200).optional(),
         notes: z.string().max(4000).optional(),
       }),
     },
     (input) =>
-      guard(async () => ok({ competitionId: await createCompetition(input) })),
+      guard(async () => {
+        const days = competitionDays(input.date, input.endDate);
+        if (!days) return fail("endDate is before date.");
+        return ok({
+          competitionId: await createCompetition({ ...input, ...days }),
+        });
+      }),
   );
 
   server.registerTool(
     "update_competition",
     {
       title: "Update competition",
-      description: "Update competition fields.",
+      description:
+        "Update competition fields. endDate is the last day of a competition of several days; null makes it one day. Moving date past the stored endDate needs a new endDate (or null) in the same call.",
       inputSchema: z.object({
         competitionId: uuid,
         name: z.string().min(1).max(200).optional(),
         date: isoDate.optional(),
+        endDate: isoDate.nullable().optional(),
         competitionType: competitionType.optional(),
         location: z.string().max(200).nullable().optional(),
         notes: z.string().max(4000).nullable().optional(),
@@ -199,10 +222,40 @@ export function registerCoachingTools(server: McpServer): void {
     },
     ({ competitionId, ...patch }) =>
       guard(async () => {
-        if (!(await getCompetitionDetail(competitionId)))
-          return fail("Unknown competition.");
-        await updateCompetition(competitionId, patch);
+        const current = await getCompetitionDetail(competitionId);
+        if (!current) return fail("Unknown competition.");
+        const days = competitionDays(
+          patch.date ?? current.date,
+          patch.endDate === undefined ? current.endDate : patch.endDate,
+        );
+        if (!days) return fail("endDate is before date.");
+        await updateCompetition(competitionId, { ...patch, ...days });
         return ok(await getCompetitionDetail(competitionId));
+      }),
+  );
+
+  server.registerTool(
+    "delete_competition",
+    {
+      title: "Delete competition",
+      description:
+        "Delete a competition. Its entries (results, feedback, coach notes) and athlete reflections are deleted with it; a plan that targeted it keeps existing without a target. Refused while it has entries unless withEntries is true.",
+      inputSchema: z.object({
+        competitionId: uuid,
+        withEntries: z.boolean().default(false),
+      }),
+    },
+    ({ competitionId, withEntries }) =>
+      guard(async () => {
+        const current = await getCompetitionDetail(competitionId);
+        if (!current) return fail("Unknown competition.");
+        const n = current.entries.length;
+        if (n > 0 && !withEntries)
+          return fail(
+            `${current.name} has ${n} ${n === 1 ? "entry" : "entries"}. Pass withEntries: true to delete them too.`,
+          );
+        await deleteCompetition(competitionId);
+        return ok({ deleted: competitionId, entriesDeleted: n });
       }),
   );
 
@@ -545,7 +598,12 @@ export function registerCoachingTools(server: McpServer): void {
                 ).get(feedback[0].id) ?? [])
               : [];
             const next = comps
-              .filter((c) => c.competitionDate >= today)
+              .filter((c) =>
+                isUpcoming(
+                  { date: c.competitionDate, endDate: c.competitionEndDate },
+                  today,
+                ),
+              )
               .sort((x, y) =>
                 x.competitionDate < y.competitionDate ? -1 : 1,
               )[0];
@@ -569,7 +627,11 @@ export function registerCoachingTools(server: McpServer): void {
                   .sort()
                   .at(-1) ?? null,
               nextCompetition: next
-                ? { name: next.competitionName, date: next.competitionDate }
+                ? {
+                    name: next.competitionName,
+                    date: next.competitionDate,
+                    endDate: next.competitionEndDate,
+                  }
                 : null,
               openActions: actions.filter(
                 (x) => x.coachDisposition === "pending",

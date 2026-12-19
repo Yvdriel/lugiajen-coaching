@@ -53,6 +53,7 @@ function parseCompetition(formData: FormData) {
   return competitionSchema.safeParse({
     name: formData.get("name"),
     date: formData.get("date"),
+    endDate: formData.get("endDate"),
     competitionType: formData.get("competitionType"),
     location: formData.get("location"),
     notes: formData.get("notes"),
@@ -89,6 +90,7 @@ export async function createCompetition(
     .values({
       name: d.name,
       date: d.date,
+      endDate: d.endDate ?? null,
       competitionType: d.competitionType,
       location: d.location ?? null,
       notes: d.notes ?? null,
@@ -117,6 +119,7 @@ export async function updateCompetition(
     .set({
       name: d.name,
       date: d.date,
+      endDate: d.endDate ?? null,
       competitionType: d.competitionType,
       location: d.location ?? null,
       notes: d.notes ?? null,

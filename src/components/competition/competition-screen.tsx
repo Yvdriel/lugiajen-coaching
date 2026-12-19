@@ -56,6 +56,7 @@ export function CompetitionScreen({
     id: string;
     name: string;
     date: string;
+    endDate: string;
     competitionType: CompetitionType;
     location: string;
     notes: string;
@@ -162,6 +163,7 @@ export function CompetitionScreen({
         defaultValues={{
           name: competition.name,
           date: competition.date,
+          endDate: competition.endDate,
           competitionType: competition.competitionType,
           location: competition.location,
           notes: competition.notes,

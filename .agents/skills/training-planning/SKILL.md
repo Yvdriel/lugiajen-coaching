@@ -13,7 +13,7 @@ Call `get_athlete_context` for the athlete (`list_athletes` to find the id). Rea
 
 ## 2. New plan
 
-1. Target competition: `list_competitions` (upcoming). Missing: `create_competition`, then `add_competition_entry` per athlete and category.
+1. Target competition: `list_competitions` (upcoming). Missing: `create_competition` (`endDate` for one of several days), then `add_competition_entry` per athlete and category.
 2. `suggest_plan_weeks` with the competition date and the athlete's age gives the 6-week table, age-capped. Adjust rows when `learnings` or `recentWeeks` say the athlete needs less (injury, low recent load) and say why.
 3. `create_plan` with `targetCompetitionId` and those `weeks`.
 4. Report the week table to the coach.

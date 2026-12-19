@@ -13,6 +13,7 @@ import { SendConsentButton } from "@/components/athletes/send-consent-button";
 import { isConsentLinkValid, isPortalBlocked } from "@/features/athletes/consent";
 import { allowedSplits } from "@/features/training/schema";
 import { fill } from "@/features/training/day-view";
+import { formatDays } from "@/features/competitions/dates";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
 import type { Locale } from "@/messages";
@@ -170,7 +171,11 @@ export async function ProfileCompetitionsGroup({
             href={athleteTabHref(athleteId, "competitions")}
             label={r.competitionName}
             secondary={[
-              longDate(r.competitionDate, locale),
+              formatDays(
+                { date: r.competitionDate, endDate: r.competitionEndDate },
+                locale,
+                nl.competition.ui.dateRange,
+              ),
               nl.competition.types[r.competitionType].toLocaleLowerCase(locale),
               r.entry.category,
             ]

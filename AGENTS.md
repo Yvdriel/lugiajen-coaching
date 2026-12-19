@@ -240,7 +240,8 @@ feedback_forms
 competitions
   id: uuid (PK)
   name: text (e.g., "JKA Nationals 2026", "Hayashi International Cup")
-  date: date
+  date: date (first day)
+  end_date: date (nullable, last day of a competition of several days)
   location: text (nullable)
   competition_type: enum('club', 'regional', 'national', 'international')
   notes: text (nullable)

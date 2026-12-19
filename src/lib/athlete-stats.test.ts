@@ -39,6 +39,7 @@ function row(o: RowOpts): AthleteCompetitionRow {
     } as unknown as CompetitionEntry,
     competitionName: "Toernooi",
     competitionDate: "2026-01-01",
+    competitionEndDate: null,
     competitionType: o.type ?? "club",
   };
 }
