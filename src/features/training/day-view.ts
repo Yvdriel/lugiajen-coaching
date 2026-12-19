@@ -51,32 +51,32 @@ export function dayMark(
 }
 
 // ── Slots ────────────────────────────────────────────────────────────────────
-// The week has five slots: Monday to Thursday, and one for Friday to Sunday. The
-// athlete trains the weekend session on whichever of those three days fits.
+// The week has six slots: Monday to Friday, and one for Saturday and Sunday. The
+// athlete trains the weekend session on whichever of those two days fits.
 
 /**
- * First day a session may be logged: its own date Monday to Thursday, the Friday
- * of its week for Friday, Saturday and Sunday. Also the first day of its slot.
+ * First day a session may be logged: its own date Monday to Saturday, the Saturday
+ * of its week for Sunday. Also the first day of its slot.
  */
 export function loggableFrom(date: string): string {
-  const friday = addDays(weekStartOf(date), 4);
-  return date > friday ? friday : date;
+  const saturday = addDays(weekStartOf(date), 5);
+  return date > saturday ? saturday : date;
 }
 
-/** Last day of the slot a date falls in: itself Monday to Thursday, else the Sunday. */
+/** Last day of the slot a date falls in: itself Monday to Friday, else the Sunday. */
 export function slotEnd(date: string): string {
   const monday = weekStartOf(date);
-  return date >= addDays(monday, 4) ? addDays(monday, 6) : date;
+  return date >= addDays(monday, 5) ? addDays(monday, 6) : date;
 }
 
 export type Slot<S> = { start: string; end: string; sessions: S[] };
 
-/** The five slots of a week; `sessions` in date order land in their slot in that order. */
+/** The six slots of a week; `sessions` in date order land in their slot in that order. */
 export function weekSlots<S extends { date: string }>(
   weekStart: string,
   sessions: S[],
 ): Slot<S>[] {
-  return [0, 1, 2, 3, 4].map((i) => {
+  return [0, 1, 2, 3, 4, 5].map((i) => {
     const start = addDays(weekStart, i);
     return {
       start,
@@ -109,7 +109,7 @@ export function dayOffset(date: string, today: string): number {
 /**
  * Caption of the slot `date` falls in; `long` is that slot spelled out. One day:
  * "Vandaag, vrijdag 4 december" / "Morgen, …" / "Gisteren, …" / "Dinsdag 1 december".
- * Friday to Sunday: "Dit weekend, vrijdag 4 t/m zondag 6 december" when today is in it.
+ * Saturday and Sunday: "Dit weekend, zaterdag 5 t/m zondag 6 december" when today is in it.
  */
 export function whenLabel(date: string, today: string, long: string, t: T): string {
   const start = loggableFrom(date);

@@ -88,8 +88,8 @@ describe("logSession", () => {
     expect(setSessionLogged).toHaveBeenLastCalledWith(ID, false);
   });
 
-  it("logs a Saturday or Sunday session from the Friday before, not earlier", async () => {
-    // today is Friday 2026-09-18
+  it("logs a Sunday session from the Saturday before, not earlier", async () => {
+    vi.setSystemTime(new Date("2026-09-19T12:00:00Z")); // Saturday
     for (const date of ["2026-09-19", "2026-09-20"]) {
       sessionOn(date);
       expect(await write({ kind: "logSession", logged: "true" })).toEqual({
@@ -97,8 +97,8 @@ describe("logSession", () => {
       });
     }
     expect(setSessionLogged).toHaveBeenCalledTimes(2);
-    vi.setSystemTime(new Date("2026-09-17T12:00:00Z")); // Thursday
-    for (const date of ["2026-09-18", "2026-09-19"]) {
+    vi.setSystemTime(new Date("2026-09-18T12:00:00Z")); // Friday
+    for (const date of ["2026-09-19", "2026-09-20"]) {
       sessionOn(date);
       expect(await write({ kind: "logSession", logged: "true" })).toEqual({
         ok: false,

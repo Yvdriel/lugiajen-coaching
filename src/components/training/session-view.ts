@@ -42,7 +42,7 @@ export function day(iso: string, locale: Locale, options: Intl.DateTimeFormatOpt
   return formatDate(iso, locale, { ...options, timeZone: "UTC" });
 }
 
-/** A slot spelled out: "maandag 7 december", or "vrijdag 11 t/m zondag 13 december". */
+/** A slot spelled out: "maandag 7 december", or "zaterdag 12 t/m zondag 13 december". */
 export function slotLong(iso: string, locale: Locale, t: T): string {
   const start = loggableFrom(iso);
   const end = slotEnd(iso);
@@ -61,7 +61,7 @@ export function slotWhen(iso: string, today: string, locale: Locale, t: T): stri
   return whenLabel(iso, today, slotLong(iso, locale, t), t);
 }
 
-/** Short slot label for a day cell: "ma" and "7", or "vr t/m zo" and "11-13". */
+/** Short slot label for a day cell: "ma" and "7", or "za t/m zo" and "12 t/m 13". */
 export function slotShort(start: string, locale: Locale, t: T): { day: string; n: string } {
   const end = slotEnd(start);
   const weekday = (d: string) => day(d, locale, { weekday: "short" });
@@ -73,7 +73,7 @@ export function slotShort(start: string, locale: Locale, t: T): { day: string; n
   };
 }
 
-/** Head of a week-sheet column: "ma 7", or "vr t/m zo" for the weekend slot. */
+/** Head of a week-sheet column: "ma 7", or "za t/m zo" for the weekend slot. */
 export function columnLabel(start: string, locale: Locale, t: T): string {
   const short = slotShort(start, locale, t);
   return start === slotEnd(start) ? `${short.day} ${short.n}` : short.day;

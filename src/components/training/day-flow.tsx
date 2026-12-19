@@ -117,7 +117,7 @@ function Row({ row, t, onOpen }: { row: DayRow; t: DayT; onOpen?: () => void }) 
 }
 
 /**
- * Portal training landing: one slot (a day, or Friday to Sunday as one), its session
+ * Portal training landing: one slot (a day, or Saturday and Sunday as one), its session
  * prefilled with the plan, one value edited per sheet, one primary action. Slots of
  * the loaded week switch on the client; other weeks are navigations.
  */
@@ -170,7 +170,7 @@ export function DayFlow({
   const date = (iso: string, options: Intl.DateTimeFormatOptions) =>
     formatDate(iso, locale, { ...options, timeZone: "UTC" });
   const long = (iso: string) => date(iso, { weekday: "long", day: "numeric", month: "long" });
-  /** A slot spelled out: "vrijdag 4 december", or "vrijdag 4 t/m zondag 6 december". */
+  /** A slot spelled out: "vrijdag 4 december", or "zaterdag 5 t/m zondag 6 december". */
   const slotLong = (iso: string) => {
     const start = loggableFrom(iso);
     const end = slotEnd(iso);
@@ -314,7 +314,7 @@ export function DayFlow({
                 aria-label={`${slotLong(d.start)}${isToday ? `, ${t.day.mark.today}` : ""}, ${t.day.mark[mark]}`}
                 className={cn(
                   "flex h-[52px] flex-col items-center justify-center gap-px rounded-xl",
-                  span && "col-span-3",
+                  span && "col-span-2",
                   selected
                     ? "bg-primary text-primary-foreground"
                     : cn(isToday && "ring-2 ring-foreground ring-inset", d.sessions.length === 0 && MUTED),

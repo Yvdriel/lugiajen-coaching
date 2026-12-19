@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Head of one slot column in the week sheet (K3): "ma 7", or "vr t/m zo" for the
+ * Head of one slot column in the week sheet (K3): "ma 7", or "za t/m zo" for the
  * weekend slot. Every session of the slot stacks under it. A ring marks today's
  * slot; a slot without a session reads muted.
  */

@@ -108,7 +108,7 @@ export async function getTeamWeek(today: string = todayIso()): Promise<TeamWeek>
 
 /**
  * Active athletes with a training in today's slot that is neither skipped nor
- * logged on an earlier day (Friday to Sunday is one slot: the athlete picks the
+ * logged on an earlier day (Saturday and Sunday are one slot: the athlete picks the
  * day). One query, for the sidebar.
  */
 export async function getTrainsTodayIds(today: string = todayIso()): Promise<string[]> {

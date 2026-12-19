@@ -116,34 +116,33 @@ describe("status, strip mark, editable", () => {
     expect(isEditable("logged", "2026-12-04", "2026-12-04", true)).toBe(true);
     expect(isEditable("skipped", "2026-12-04", "2026-12-04", true)).toBe(false);
   });
-  it("a Saturday or Sunday session is editable from the Friday, not the Thursday", () => {
+  it("a Sunday session is editable from the Saturday, not the Friday", () => {
     for (const date of ["2026-12-05", "2026-12-06"]) {
-      expect(isEditable("open", date, "2026-12-04", false)).toBe(true);
-      expect(isEditable("logged", date, "2026-12-04", true)).toBe(true);
-      expect(isEditable("open", date, "2026-12-03", false)).toBe(false);
+      expect(isEditable("open", date, "2026-12-05", false)).toBe(true);
+      expect(isEditable("logged", date, "2026-12-05", true)).toBe(true);
+      expect(isEditable("open", date, "2026-12-04", false)).toBe(false);
     }
     expect(isEditable("open", "2026-12-04", "2026-12-03", false)).toBe(false);
   });
 });
 
 describe("slots", () => {
-  // week of Monday 2026-11-30; Friday is 2026-12-04
-  it("loggableFrom: own date Monday to Thursday, the Friday for Friday to Sunday", () => {
-    for (const d of ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"])
+  // week of Monday 2026-11-30; Saturday is 2026-12-05
+  it("loggableFrom: own date Monday to Saturday, the Saturday for Sunday", () => {
+    for (const d of ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"])
       expect(loggableFrom(d)).toBe(d);
-    expect(loggableFrom("2026-12-05")).toBe("2026-12-04");
-    expect(loggableFrom("2026-12-06")).toBe("2026-12-04");
+    expect(loggableFrom("2026-12-06")).toBe("2026-12-05");
     expect(loggableFrom("2026-12-07")).toBe("2026-12-07"); // next Monday
-    expect(loggableFrom("2027-01-03")).toBe("2027-01-01"); // Sunday, across the year
+    expect(loggableFrom("2027-01-03")).toBe("2027-01-02"); // Sunday, across the year
   });
 
-  it("slotEnd: own date Monday to Thursday, the Sunday for Friday to Sunday", () => {
-    expect(slotEnd("2026-12-03")).toBe("2026-12-03");
-    for (const d of ["2026-12-04", "2026-12-05", "2026-12-06"]) expect(slotEnd(d)).toBe("2026-12-06");
-    expect(slotEnd("2026-10-30")).toBe("2026-11-01"); // across a month
+  it("slotEnd: own date Monday to Friday, the Sunday for Saturday and Sunday", () => {
+    for (const d of ["2026-12-03", "2026-12-04"]) expect(slotEnd(d)).toBe(d);
+    for (const d of ["2026-12-05", "2026-12-06"]) expect(slotEnd(d)).toBe("2026-12-06");
+    expect(slotEnd("2026-10-31")).toBe("2026-11-01"); // across a month
   });
 
-  it("weekSlots: five slots, the last one holds Friday to Sunday in date order", () => {
+  it("weekSlots: six slots, Friday on its own, the last one holds the weekend in date order", () => {
     const sessions = [
       session({ id: "tue1", date: "2026-12-01" }),
       session({ id: "tue2", date: "2026-12-01" }),
@@ -157,22 +156,24 @@ describe("slots", () => {
       ["2026-12-01", "2026-12-01"],
       ["2026-12-02", "2026-12-02"],
       ["2026-12-03", "2026-12-03"],
-      ["2026-12-04", "2026-12-06"],
+      ["2026-12-04", "2026-12-04"],
+      ["2026-12-05", "2026-12-06"],
     ]);
     expect(slots.map((x) => x.sessions.map((s) => s.id))).toEqual([
       [],
       ["tue1", "tue2"],
       [],
       [],
-      ["fri", "sat", "sun"],
+      ["fri"],
+      ["sat", "sun"],
     ]);
-    expect(weekSlots("2026-11-30", [])[4].sessions).toEqual([]);
+    expect(weekSlots("2026-11-30", [])[5].sessions).toEqual([]);
   });
 
   it("the weekend slot's mark covers all its sessions", () => {
-    const [, , , , weekend] = weekSlots("2026-11-30", [
-      session({ date: "2026-12-04", loggedAt: NOW }),
-      session({ date: "2026-12-05" }),
+    const [, , , , , weekend] = weekSlots("2026-11-30", [
+      session({ date: "2026-12-05", loggedAt: NOW }),
+      session({ date: "2026-12-06" }),
     ]);
     expect(dayMark(weekend.sessions)).toBe("dot");
     expect(dayMark(weekend.sessions.map((s) => ({ ...s, loggedAt: NOW })))).toBe("tick");
@@ -188,12 +189,14 @@ describe("whenLabel", () => {
   });
 
   it("names the weekend slot by its range, relative only while today is in it", () => {
-    const range = "vrijdag 4 t/m zondag 6 december";
-    for (const today of ["2026-12-04", "2026-12-05", "2026-12-06"])
-      expect(whenLabel("2026-12-04", today, range, t)).toBe(`Dit weekend, ${range}`);
-    // never "Morgen" or "Gisteren" for three days
-    expect(whenLabel("2026-12-04", "2026-12-03", range, t)).toBe("Vrijdag 4 t/m zondag 6 december");
-    expect(whenLabel("2026-12-06", "2026-12-07", range, t)).toBe("Vrijdag 4 t/m zondag 6 december");
+    const range = "zaterdag 5 t/m zondag 6 december";
+    for (const today of ["2026-12-05", "2026-12-06"])
+      expect(whenLabel("2026-12-05", today, range, t)).toBe(`Dit weekend, ${range}`);
+    // never "Morgen" or "Gisteren" for two days
+    expect(whenLabel("2026-12-05", "2026-12-04", range, t)).toBe("Zaterdag 5 t/m zondag 6 december");
+    expect(whenLabel("2026-12-06", "2026-12-07", range, t)).toBe("Zaterdag 5 t/m zondag 6 december");
+    // Friday is a day of its own
+    expect(whenLabel("2026-12-04", "2026-12-04", "vrijdag 4 december", t)).toBe("Vandaag, vrijdag 4 december");
   });
 });
 
@@ -222,10 +225,11 @@ describe("landingDate / nextTraining", () => {
     expect(landingDate(grid([], "2026-12-07"), "2026-12-04")).toBe("2026-12-07");
   });
 
-  it("lands on the Friday of the weekend slot", () => {
-    for (const today of ["2026-12-04", "2026-12-05", "2026-12-06"])
-      expect(landingDate(grid([], "2026-11-30"), today)).toBe("2026-12-04");
-    expect(landingDate(grid([session({ date: "2026-12-20" })], "2026-12-14"), "2026-12-04")).toBe("2026-12-18");
+  it("lands on the Saturday of the weekend slot", () => {
+    for (const today of ["2026-12-05", "2026-12-06"])
+      expect(landingDate(grid([], "2026-11-30"), today)).toBe("2026-12-05");
+    expect(landingDate(grid([], "2026-11-30"), "2026-12-04")).toBe("2026-12-04");
+    expect(landingDate(grid([session({ date: "2026-12-20" })], "2026-12-14"), "2026-12-04")).toBe("2026-12-19");
   });
 
   it("finds the first open session in a later slot that has not passed", () => {
@@ -247,16 +251,21 @@ describe("landingDate / nextTraining", () => {
     const sun = session({ id: "sun", date: "2026-12-06" });
     const later = session({ id: "later", date: "2026-12-14" });
     // from any day of the slot, the Sunday session is in this slot, not the next
-    for (const from of ["2026-12-04", "2026-12-05", "2026-12-06"])
-      expect(nextTraining([sat, sun], later, from, "2026-12-04")?.id).toBe("later");
-    expect(nextTraining([sat, sun], null, "2026-12-04", "2026-12-04")).toBeNull();
+    for (const from of ["2026-12-05", "2026-12-06"])
+      expect(nextTraining([sat, sun], later, from, "2026-12-05")?.id).toBe("later");
+    expect(nextTraining([sat, sun], null, "2026-12-05", "2026-12-05")).toBeNull();
+    // Friday is another slot: from there the Sunday session is next
+    expect(nextTraining([sat, sun], later, "2026-12-04", "2026-12-04")?.id).toBe("sun");
   });
 
-  it("still offers a Friday session on the Sunday, and skips one logged ahead", () => {
-    const fri = session({ id: "fri", date: "2026-12-04" });
+  it("still offers a Saturday session on the Sunday, and skips one logged ahead", () => {
+    const sat = session({ id: "sat", date: "2026-12-05" });
     const later = session({ id: "later", date: "2026-12-14" });
-    expect(nextTraining([fri], later, "2026-12-03", "2026-12-06")?.id).toBe("fri");
-    expect(nextTraining([fri], later, "2026-12-03", "2026-12-07")?.id).toBe("later");
+    expect(nextTraining([sat], later, "2026-12-03", "2026-12-06")?.id).toBe("sat");
+    expect(nextTraining([sat], later, "2026-12-03", "2026-12-07")?.id).toBe("later");
+    // a Friday session is past on the Saturday
+    const fri = session({ id: "fri", date: "2026-12-04" });
+    expect(nextTraining([fri], later, "2026-12-03", "2026-12-05")?.id).toBe("later");
     const logged = session({ id: "sat", date: "2026-12-05", loggedAt: NOW });
     expect(nextTraining([logged], later, "2026-12-03", "2026-12-04")?.id).toBe("later");
   });
@@ -290,12 +299,15 @@ describe("totalReps / sessionSummary", () => {
   });
 
   it("'Nog niet gelogd.' only once the whole slot has passed", () => {
+    const sat = session({ blocks, date: "2026-12-05" });
+    for (const today of ["2026-12-05", "2026-12-06"])
+      expect(sessionSummary(sat, "open", today, t)).toBe("38 herhalingen");
+    expect(sessionSummary(sat, "open", "2026-12-07", t)).toBe("Nog niet gelogd. 38 herhalingen");
     const fri = session({ blocks, date: "2026-12-04" });
-    for (const today of ["2026-12-04", "2026-12-05", "2026-12-06"])
-      expect(sessionSummary(fri, "open", today, t)).toBe("38 herhalingen");
-    expect(sessionSummary(fri, "open", "2026-12-07", t)).toBe("Nog niet gelogd. 38 herhalingen");
+    expect(sessionSummary(fri, "open", "2026-12-04", t)).toBe("38 herhalingen");
+    expect(sessionSummary(fri, "open", "2026-12-05", t)).toBe("Nog niet gelogd. 38 herhalingen");
     const sun = session({ blocks, date: "2026-12-06" });
-    expect(sessionSummary(sun, "open", "2026-12-04", t)).toBe("38 herhalingen");
+    expect(sessionSummary(sun, "open", "2026-12-05", t)).toBe("38 herhalingen");
     expect(sessionSummary(sun, "open", "2026-12-07", t)).toBe("Nog niet gelogd. 38 herhalingen");
   });
 

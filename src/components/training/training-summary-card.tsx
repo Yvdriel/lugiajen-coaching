@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 /**
  * Athlete-tab entry point: this week's numbers, next session, link to the training
  * area. With `sessions` (this week's, coach profile) it also draws the week strip:
- * Monday to Thursday and one Friday to Sunday slot, each with its mark and reps.
+ * Monday to Friday and one Saturday and Sunday slot, each with its mark and reps.
  */
 export async function TrainingSummaryCard({
   summary,
@@ -156,8 +156,8 @@ type StripLabels = {
 };
 
 /**
- * The week strip. Phone: seven columns, the Friday to Sunday slot spans three,
- * each cell weekday, day number and mark. From `md`: five slots, rest days narrow,
+ * The week strip. Phone: seven columns, the Saturday and Sunday slot spans two,
+ * each cell weekday, day number and mark. From `md`: six slots, rest days narrow,
  * each cell weekday and date with the mark, and the reps under it.
  */
 function WeekStrip({
@@ -232,7 +232,7 @@ function WeekStrip({
             key={slot.start}
             className={cn(
               "flex min-h-[52px] min-w-0 flex-col rounded-xl max-md:items-center max-md:justify-center max-md:gap-px md:min-h-14 md:gap-0.5 md:px-2 md:py-2",
-              span && "max-md:col-span-3",
+              span && "max-md:col-span-2",
               isToday
                 ? "bg-card ring-2 ring-foreground ring-inset"
                 : rest
@@ -247,7 +247,7 @@ function WeekStrip({
               {rest ? null : <Mark kind={mark} label={markLabel} />}
             </span>
 
-            {/* From md: the label on its own line (the Friday to Sunday slot needs the
+            {/* From md: the label on its own line (the Saturday and Sunday slot needs the
                 width), then the reps with the mark at the right. */}
             <span
               className={cn(
