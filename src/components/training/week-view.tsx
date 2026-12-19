@@ -57,9 +57,9 @@ type Props = {
 
 /**
  * The week (K3 / M3). Wide and on paper: the week sheet, one column per slot (Monday
- * to Thursday, and Friday to Sunday as one), each session a card of block names and
+ * to Friday, and Saturday and Sunday as one), each session a card of block names and
  * reps; the selected session's details and descriptions in the side sheet. Narrow:
- * a strip of the five slots and the chosen slot's sessions, in full on the phone
+ * a strip of the six slots and the chosen slot's sessions, in full on the phone
  * (details in a bottom sheet) and as rows beside the side sheet.
  */
 export function WeekView({
@@ -118,10 +118,10 @@ export function WeekView({
         />
 
         {sessions.length > 0 ? (
-          // The five slots need about 580px: narrower (the phone, or beside the side sheet
+          // The six slots need about 700px: narrower (the phone, or beside the side sheet
           // on a small laptop) the week folds to the strip.
           <div className="@container">
-            <div className="flex flex-col gap-3.5 @min-[580px]:hidden print:hidden">
+            <div className="flex flex-col gap-3.5 @min-[700px]:hidden print:hidden">
               <div className="grid grid-cols-7 gap-1">
                 {slots.map((sl) => {
                   const span = sl.start !== sl.end;
@@ -144,7 +144,7 @@ export function WeekView({
                       }
                       className={cn(
                         "flex h-[52px] flex-col items-center justify-center gap-px rounded-xl",
-                        span && "col-span-3",
+                        span && "col-span-2",
                         on ? "bg-primary text-primary-foreground" : isToday && "bg-card",
                         !on && isToday && "shadow-[inset_0_0_0_2px_var(--foreground)]",
                         !first && "text-muted-foreground",
@@ -195,7 +195,7 @@ export function WeekView({
               ) : null}
             </div>
 
-            <div className="hidden grid-cols-5 items-start gap-1.5 @min-[580px]:grid print:grid!">
+            <div className="hidden grid-cols-6 items-start gap-1.5 @min-[700px]:grid print:grid!">
               {slots.map((sl) => {
                 const label = columnLabel(sl.start, locale, t);
                 const rest = sl.sessions.length === 0;

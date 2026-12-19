@@ -105,7 +105,7 @@ async function applyWrite(athleteId: string, w: Write): Promise<TrainingFormStat
   if (w.kind === "skipSession") await setSessionSkipped(w.id, w.skipped);
   else if (w.kind === "logSession") {
     // Same UTC day as isSessionDone: a session cannot be confirmed before its slot
-    // opens (its date, or the Friday for a Friday to Sunday session).
+    // opens (its date, or the Saturday for a Sunday session).
     if (w.logged && loggableFrom(s.date) > todayIso())
       return { ok: false, message: "Deze training is nog niet geweest." };
     await setSessionLogged(w.id, w.logged);

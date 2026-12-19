@@ -160,7 +160,7 @@ export async function loadTrainingPage(
 
 export type DayFlowData = {
   today: string;
-  date: string; // first day of the selected slot (the Friday for Friday to Sunday)
+  date: string; // first day of the selected slot (the Saturday for the weekend)
   sessionId: string | null; // `?session=`, when it is a session of that day's slot
   grid: WeekGrid; // the selected day's week
   prevDate: string; // day the week arrows land on
@@ -181,7 +181,7 @@ export async function loadDayFlow(
   const today = todayIso();
   const date = loggableFrom(isIsoDate(q.date) ? q.date : today);
   const weekStart = weekStartOf(date);
-  // From the start of today's slot: on a Saturday the Friday session is still to do.
+  // From the start of today's slot: on a Sunday the Saturday session is still to do.
   const open = loggableFrom(today);
   const nextFrom = addDays(weekStart, 7) > open ? addDays(weekStart, 7) : open;
 

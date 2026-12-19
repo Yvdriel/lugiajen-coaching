@@ -51,7 +51,7 @@ export function loggedThisWeek(week: TeamWeek): Item[] {
 
 /**
  * Sessions in today's slot that are not skipped and were not logged on an earlier
- * day (Friday to Sunday is one slot, the athlete picks the day).
+ * day (Saturday and Sunday are one slot, the athlete picks the day).
  */
 export function trainingToday(week: TeamWeek): Item[] {
   const slot = loggableFrom(week.today);
@@ -237,8 +237,8 @@ export async function ThisWeekGroup({
         <EmptyLine>{d.noAthletes}</EmptyLine>
       ) : (
         <div className="@container">
-          {/* Wide: one list, every athlete on the same five columns (ma, di, wo, do, vr t/m zo). */}
-          <List className="@max-[679px]:hidden">
+          {/* Wide: one list, every athlete on the same six columns (ma, di, wo, do, vr, za t/m zo). */}
+          <List className="@max-[759px]:hidden">
             {planned.map((a) => (
               <AthleteWeekSheet
                 key={a.id}
@@ -257,7 +257,7 @@ export async function ThisWeekGroup({
 
           {/* Narrow (the phone, and tablets with the sidebar): one white group per athlete,
               so it is clear where an athlete ends. */}
-          <div className="flex flex-col gap-2 @min-[680px]:hidden">
+          <div className="flex flex-col gap-2 @min-[760px]:hidden">
             {planned.map((a) => (
               <AthleteWeekStrip
                 key={a.id}
@@ -312,9 +312,9 @@ function sessionAria(
 }
 
 /**
- * Wide: name and totals over five equal slot columns. A slot's sessions stack in
+ * Wide: name and totals over six equal slot columns. A slot's sessions stack in
  * its column; a rest day keeps its column. Labels wrap, never cut. Shown from a
- * 680px wide group (a column of about 125px holds "Overgeslagen" and its mark).
+ * 760px wide group (a column of about 115px holds "Overgeslagen" and its mark).
  */
 function AthleteWeekSheet({ athlete: a, week, nl, locale }: AthleteWeekProps) {
   const t = nl.athlete.training;
@@ -338,7 +338,7 @@ function AthleteWeekSheet({ athlete: a, week, nl, locale }: AthleteWeekProps) {
           {weekSummary(a, week, nl)}
         </span>
       </div>
-      <div className="grid grid-cols-5 gap-1.5">
+      <div className="grid grid-cols-6 gap-1.5">
         {slots.map((sl) => {
           const isToday = sl.start === todaySlot;
           const label = columnLabel(sl.start, locale, t);
@@ -399,7 +399,7 @@ function AthleteWeekSheet({ athlete: a, week, nl, locale }: AthleteWeekProps) {
   );
 }
 
-/** Narrow: the athlete as a row, the five slots as a strip, and what is still planned. */
+/** Narrow: the athlete as a row, the six slots as a strip, and what is still planned. */
 function AthleteWeekStrip({ athlete: a, week, nl, locale }: AthleteWeekProps) {
   const t = nl.athlete.training;
   const x = t.screen;
@@ -452,7 +452,7 @@ function AthleteWeekStrip({ athlete: a, week, nl, locale }: AthleteWeekProps) {
             );
             const cls = cn(
               "flex h-[52px] flex-col items-center justify-center gap-px rounded-xl",
-              span && "col-span-3",
+              span && "col-span-2",
             );
             return first ? (
               <Link
