@@ -967,6 +967,7 @@ export const en: Messages = {
     fields: {
       name: "Name",
       date: "Date",
+      endDate: "Until",
       location: "Location",
       type: "Type",
       notes: "Notes",
@@ -1045,6 +1046,7 @@ export const en: Messages = {
       entriesMany: "{n} entries",
       noEntriesYet: "No entries yet",
       newHint: "You add athletes afterwards.",
+      dateRange: "{from} to {to}",
       savedUpcoming: "Saved under Upcoming",
       savedPast: "Saved under Past",
       wizardLink: "Fill in everything at once, with athletes and results",

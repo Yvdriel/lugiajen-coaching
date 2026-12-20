@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import {
   athleteKata,
   athleteNotes,
@@ -27,14 +27,20 @@ export type CompetitionDetail = typeof competitions.$inferSelect & {
   entries: CompetitionEntryDetail[];
 };
 
-/** Competitions in [from, to] with every entry (+ athlete name, reflection). */
+/**
+ * Competitions with a day in [from, to] (one of several days counts from its first
+ * to its last day), with every entry (+ athlete name, reflection).
+ */
 export async function listCompetitionsDetailed(opts: {
   from?: string;
   to?: string;
   athleteId?: string;
 }): Promise<CompetitionDetail[]> {
   const conds = [];
-  if (opts.from) conds.push(gte(competitions.date, opts.from));
+  if (opts.from)
+    conds.push(
+      gte(sql`coalesce(${competitions.endDate}, ${competitions.date})`, opts.from),
+    );
   if (opts.to) conds.push(lte(competitions.date, opts.to));
   const comps = await db
     .select()
@@ -99,6 +105,7 @@ export async function getCompetitionDetail(
 export async function createCompetition(input: {
   name: string;
   date: string;
+  endDate?: string | null;
   competitionType: "club" | "regional" | "national" | "international";
   location?: string | null;
   notes?: string | null;
@@ -108,6 +115,7 @@ export async function createCompetition(input: {
     .values({
       name: input.name,
       date: input.date,
+      endDate: input.endDate ?? null,
       competitionType: input.competitionType,
       location: input.location ?? null,
       notes: input.notes ?? null,
@@ -121,6 +129,7 @@ export async function updateCompetition(
   patch: {
     name?: string;
     date?: string;
+    endDate?: string | null;
     competitionType?: "club" | "regional" | "national" | "international";
     location?: string | null;
     notes?: string | null;
@@ -130,6 +139,18 @@ export async function updateCompetition(
     .update(competitions)
     .set(patch)
     .where(eq(competitions.id, competitionId));
+}
+
+/**
+ * Delete a competition. Its entries and athlete reflections go with it (cascade);
+ * plans that targeted it lose their target. False when it does not exist.
+ */
+export async function deleteCompetition(competitionId: string): Promise<boolean> {
+  const rows = await db
+    .delete(competitions)
+    .where(eq(competitions.id, competitionId))
+    .returning({ id: competitions.id });
+  return rows.length > 0;
 }
 
 /** Null when the (competition, athlete, category) triple already exists. */

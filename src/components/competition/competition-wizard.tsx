@@ -77,6 +77,7 @@ export function CompetitionWizard({
   const [comp, setComp] = useState({
     name: "",
     date: "",
+    endDate: "",
     competitionType: "" as "" | (typeof COMPETITION_TYPES)[number],
     location: "",
     notes: "",
@@ -167,6 +168,7 @@ export function CompetitionWizard({
     const fd = new FormData();
     fd.set("name", comp.name);
     fd.set("date", comp.date);
+    fd.set("endDate", comp.endDate);
     fd.set("competitionType", comp.competitionType);
     fd.set("location", comp.location);
     fd.set("notes", comp.notes);
@@ -324,6 +326,15 @@ export function CompetitionWizard({
                   className="tabular-nums"
                   value={comp.date}
                   onChange={(e) => setComp({ ...comp, date: e.target.value })}
+                />
+              </FieldRow>
+              <FieldRow label={c.fields.endDate} htmlFor="wizard-end-date">
+                <FieldInput
+                  id="wizard-end-date"
+                  type="date"
+                  className="tabular-nums"
+                  value={comp.endDate}
+                  onChange={(e) => setComp({ ...comp, endDate: e.target.value })}
                 />
               </FieldRow>
               <div className="flex flex-col gap-2 px-4 py-3">

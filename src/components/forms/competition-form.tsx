@@ -20,6 +20,7 @@ type CompetitionType = (typeof COMPETITION_TYPES)[number];
 type Values = {
   name: string;
   date: string;
+  endDate: string;
   location: string;
   competitionType: "" | CompetitionType;
   notes: string;
@@ -28,6 +29,7 @@ type Values = {
 const EMPTY: Values = {
   name: "",
   date: "",
+  endDate: "",
   location: "",
   competitionType: "",
   notes: "",
@@ -42,7 +44,7 @@ export type CompetitionFormProps = {
   competitionId?: string;
   /** The form's id; the sheet around it holds the submit button (`form={formId}`). */
   formId: string;
-  /** Called after a create that did not redirect, with the saved date. */
+  /** Called after a create that did not redirect, with the saved last day. */
   onSaved?: (date: string) => void;
   onPendingChange?: (pending: boolean) => void;
 };
@@ -105,7 +107,7 @@ export function CompetitionForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (pending) return;
-        submittedDate.current = getValues("date");
+        submittedDate.current = getValues("endDate") || getValues("date");
         clearErrors();
         const fd = new FormData(e.currentTarget);
         startTransition(() => formAction(fd));
@@ -148,6 +150,22 @@ export function CompetitionForm({
             aria-invalid={errors.date ? true : undefined}
             aria-describedby={errors.date ? id("date-error") : undefined}
             {...register("date")}
+          />
+        </FieldRow>
+        <FieldRow
+          label={f.endDate}
+          htmlFor={id("endDate")}
+          error={errors.endDate?.message}
+          errorId={id("endDate-error")}
+        >
+          <FieldInput
+            id={id("endDate")}
+            type="date"
+            tone="surface"
+            className="tabular-nums"
+            aria-invalid={errors.endDate ? true : undefined}
+            aria-describedby={errors.endDate ? id("endDate-error") : undefined}
+            {...register("endDate")}
           />
         </FieldRow>
         <div className="flex flex-col gap-2 px-4 py-3">

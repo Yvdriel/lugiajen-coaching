@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getAthletesList } from "@/lib/queries/athletes";
+import { isUpcoming } from "@/features/competitions/dates";
 import { getAthleteCompetitions } from "@/lib/queries/competitions";
 import { getKataLibrary } from "@/lib/queries/kata";
 import { getScoringHistory } from "@/lib/queries/scoring";
@@ -116,7 +117,12 @@ export function registerTrainingTools(server: McpServer): void {
               getAthleteCompetitions(a.id),
             ]);
             const next = comps
-              .filter((c) => c.competitionDate >= today)
+              .filter((c) =>
+                isUpcoming(
+                  { date: c.competitionDate, endDate: c.competitionEndDate },
+                  today,
+                ),
+              )
               .sort((x, y) =>
                 x.competitionDate < y.competitionDate ? -1 : 1,
               )[0];
@@ -137,6 +143,7 @@ export function registerTrainingTools(server: McpServer): void {
               ? {
                   name: extra[i].next.competitionName,
                   date: extra[i].next.competitionDate,
+                  endDate: extra[i].next.competitionEndDate,
                 }
               : null,
             availability: extra[i].availability.map((s) => ({

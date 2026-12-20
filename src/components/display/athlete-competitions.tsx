@@ -15,7 +15,7 @@ import { EmptyLine } from "@/components/ui/grouped-list";
 import { Screen, ScreenMain } from "@/components/ui/screen";
 import { entryKataNames } from "@/features/competitions/entry";
 import { summarizeAthleteCompetitions } from "@/features/competitions/summary";
-import { formatDate } from "@/i18n/format";
+import { formatDays, isUpcoming } from "@/features/competitions/dates";
 import { getLocale, getMessages } from "@/i18n/server";
 import type { AthleteReflectionRow } from "@/lib/queries/competition-reflections";
 import type { AthleteCompetitionRow } from "@/lib/queries/competitions";
@@ -67,8 +67,8 @@ export async function AthleteCompetitions({
   }
 
   const coach = mode === "coach";
-  const longDate = (d: string) =>
-    formatDate(d, locale, { day: "numeric", month: "long", year: "numeric" });
+  const days = (row: AthleteCompetitionRow) =>
+    formatDays({ date: row.competitionDate, endDate: row.competitionEndDate }, locale, ui.dateRange);
   const kataName = (id: string) => kataNames.get(id) ?? "?";
   const cs = nl.feedback.competitionSection;
   const e = c.entry;
@@ -82,7 +82,7 @@ export async function AthleteCompetitions({
       group = {
         competitionId: entry.competitionId,
         name: row.competitionName,
-        meta: [longDate(row.competitionDate), c.types[row.competitionType].toLowerCase()].join(", "),
+        meta: [days(row), c.types[row.competitionType].toLowerCase()].join(", "),
         href: coach ? `/competitions/${entry.competitionId}` : null,
         reflection: r
           ? {
@@ -137,7 +137,7 @@ export async function AthleteCompetitions({
   const podium = first + second + third;
   const today = todayIso();
   const next = rows
-    .filter((r) => r.competitionDate >= today)
+    .filter((r) => isUpcoming({ date: r.competitionDate, endDate: r.competitionEndDate }, today))
     .sort((a, b) => a.competitionDate.localeCompare(b.competitionDate))[0];
 
   const entriesLabel =
@@ -148,7 +148,7 @@ export async function AthleteCompetitions({
     podium > 0 ? fill(ui.podiumLine, { n: podium, first, second, third }) : ui.noPodium,
     summary.mostKata ? fill(ui.mostKataLine, { kata: summary.mostKata }) : null,
     next
-      ? fill(ui.nextPlanned, { name: next.competitionName, date: longDate(next.competitionDate) })
+      ? fill(ui.nextPlanned, { name: next.competitionName, date: days(next) })
       : ui.nothingPlanned,
   ]
     .filter(Boolean)

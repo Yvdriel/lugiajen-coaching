@@ -986,6 +986,7 @@ export const nl = {
     fields: {
       name: "Naam",
       date: "Datum",
+      endDate: "Tot en met",
       location: "Locatie",
       type: "Type",
       notes: "Notities",
@@ -1064,6 +1065,7 @@ export const nl = {
       entriesMany: "{n} inschrijvingen",
       noEntriesYet: "Nog geen inschrijvingen",
       newHint: "Atleten voeg je daarna toe.",
+      dateRange: "{from} t/m {to}",
       savedUpcoming: "Bewaard bij Komend",
       savedPast: "Bewaard bij Geweest",
       wizardLink: "Alles in één keer invullen, met atleten en uitslagen",

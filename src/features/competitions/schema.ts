@@ -26,16 +26,33 @@ export const COMPETITION_TYPES = [
 ] as const;
 export type CompetitionType = (typeof COMPETITION_TYPES)[number];
 
-export const competitionSchema = z.object({
-  name: z.string().trim().min(1, "Naam is verplicht."),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Datum is verplicht."),
-  competitionType: z.enum(
-    ["club", "regional", "national", "international"],
-    { message: "Kies een type." },
-  ),
-  location: optText,
-  notes: optText,
-});
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// `endDate` is the last day of a competition of several days. An end on the first
+// day is the same as none; an end before it is refused.
+export const competitionSchema = z
+  .object({
+    name: z.string().trim().min(1, "Naam is verplicht."),
+    date: z.string().regex(ISO_DATE, "Datum is verplicht."),
+    endDate: z.preprocess(
+      emptyToUndef,
+      z.string().regex(ISO_DATE, "Ongeldige einddatum.").optional(),
+    ),
+    competitionType: z.enum(
+      ["club", "regional", "national", "international"],
+      { message: "Kies een type." },
+    ),
+    location: optText,
+    notes: optText,
+  })
+  .refine((d) => !d.endDate || d.endDate >= d.date, {
+    path: ["endDate"],
+    message: "De einddatum ligt voor de begindatum.",
+  })
+  .transform((d) => ({
+    ...d,
+    endDate: d.endDate && d.endDate > d.date ? d.endDate : undefined,
+  }));
 export type CompetitionParsed = z.infer<typeof competitionSchema>;
 
 // The five competition rounds: a kata column + its win/loss result column, with a

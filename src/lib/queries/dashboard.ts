@@ -29,7 +29,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     db
       .select({ n: countExpr })
       .from(competitions)
-      .where(gte(competitions.date, today)),
+      .where(gte(sql`coalesce(${competitions.endDate}, ${competitions.date})`, today)),
     db.select({ n: countExpr }).from(athletes),
   ]);
   return {

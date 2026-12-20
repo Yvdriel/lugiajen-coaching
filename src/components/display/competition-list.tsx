@@ -1,6 +1,6 @@
 import { entriesCount, resultLines } from "@/components/competition/view";
 import { Group, List, ListNote, Row } from "@/components/ui/grouped-list";
-import { formatDate } from "@/i18n/format";
+import { formatDays, isUpcoming, lastDay } from "@/features/competitions/dates";
 import { getLocale, getMessages } from "@/i18n/server";
 import type { CompetitionListItem } from "@/lib/queries/competitions";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  */
 export type CompetitionListProps = {
   items: CompetitionListItem[];
-  /** `YYYY-MM-DD`; a competition on this day counts as upcoming. */
+  /** `YYYY-MM-DD`; a competition still running on this day counts as upcoming. */
   today: string;
 };
 
@@ -22,15 +22,15 @@ export async function CompetitionList({ items, today }: CompetitionListProps) {
   const ui = c.ui;
 
   const upcoming = items
-    .filter((it) => it.date >= today)
+    .filter((it) => isUpcoming(it, today))
     .sort((a, b) => a.date.localeCompare(b.date));
   const past = items
-    .filter((it) => it.date < today)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .filter((it) => !isUpcoming(it, today))
+    .sort((a, b) => lastDay(b).localeCompare(lastDay(a)));
 
   const row = (it: CompetitionListItem) => {
     // Past rows show the results (the board's "3e, U21"); upcoming ones the entry count.
-    const lines = it.date < today ? resultLines(ui, it.placements) : null;
+    const lines = isUpcoming(it, today) ? null : resultLines(ui, it.placements);
     const value = lines ? (
       <span className="flex flex-col items-end">
         <span>{lines[0]}</span>
@@ -49,7 +49,7 @@ export async function CompetitionList({ items, today }: CompetitionListProps) {
         href={`/competitions/${it.id}`}
         label={it.name}
         secondary={[
-          formatDate(it.date, locale, { day: "numeric", month: "long", year: "numeric" }),
+          formatDays(it, locale, ui.dateRange),
           it.location,
           c.types[it.competitionType].toLowerCase(),
         ]

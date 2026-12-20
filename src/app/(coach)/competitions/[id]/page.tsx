@@ -12,7 +12,7 @@ import {
 import { getAthleteKata, getKataLibrary } from "@/lib/queries/kata";
 import { getCategories } from "@/lib/categories";
 import { getLocale, getMessages } from "@/i18n/server";
-import { formatDate } from "@/i18n/format";
+import { formatDays } from "@/features/competitions/dates";
 
 export async function generateMetadata({
   params,
@@ -81,7 +81,7 @@ export default async function CompetitionDetailPage({
   }
 
   const c = nl.competition;
-  const longDate = formatDate(comp.date, locale, {
+  const longDate = formatDays(comp, locale, c.ui.dateRange, {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -101,16 +101,13 @@ export default async function CompetitionDetailPage({
         id: comp.id,
         name: comp.name,
         date: comp.date,
+        endDate: comp.endDate ?? "",
         competitionType: comp.competitionType,
         location: comp.location ?? "",
         notes: comp.notes ?? "",
       }}
       caption={caption}
-      dateLabel={formatDate(comp.date, locale, {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })}
+      dateLabel={formatDays(comp, locale, c.ui.dateRange)}
       editing={editing}
       addAthletes={notInComp}
       selected={selected}

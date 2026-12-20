@@ -438,6 +438,8 @@ export const competitions = pgTable("competitions", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   date: date("date").notNull(),
+  // Last day of a competition of several days; null when it is one day.
+  endDate: date("end_date"),
   location: text("location"),
   competitionType: competitionTypeEnum("competition_type").notNull(),
   notes: text("notes"),
