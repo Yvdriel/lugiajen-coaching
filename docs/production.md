@@ -24,8 +24,21 @@ feature-complete (Ch1–Ch12).
   Codex: add `[mcp_servers.lugiajen]` with `url = "https://<prod>/api/mcp"` and
   `bearer_token_env_var = "LUGIAJEN_PROD_MCP_TOKEN"` to `~/.codex/config.toml`, and export that
   variable in your shell. Skills for both tools live in `.agents/skills/`.
-- Run `pnpm db:migrate` against the production DB before first boot; seed the coach account
-  (`pnpm db:seed`) or create it via the invite/seed flow. There is **no public registration**.
+- Seed the coach account (`pnpm db:seed`) or create it via the invite/seed flow. There is
+  **no public registration**.
+
+### Migrations
+
+- A production build runs `pnpm db:migrate` before `next build` (`buildCommand` in `vercel.json`).
+  A failed migration fails the build, and the deployment that is live keeps serving.
+- Preview builds skip it: Preview and Production share one `DATABASE_URL`, so a preview build would
+  migrate the production database from an unmerged branch.
+- The live deployment serves while the new one builds, so a migration must work with the code that
+  is already live. Add a column or table first; drop or rename it in a later deploy.
+- The migrator only applies a migration whose journal `when` is newer than the last one applied.
+  When two branches add a migration, renumber the one that merges second and give it a newer stamp.
+- By hand, from this repo: `NEON_LOCAL=false vercel env run -e production -- pnpm db:migrate`.
+  Without `NEON_LOCAL=false` the `.env` here sends it to the local Docker database.
 
 ## Database backups (Neon)
 
