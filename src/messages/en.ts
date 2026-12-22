@@ -987,6 +987,7 @@ export const en: Messages = {
         "The recording is not uploaded and will be lost. Save anyway?",
       leaveConfirm:
         "The recording will be lost if you leave this page. Leave anyway?",
+      gone: "The recording is no longer available and was removed from the gesprek. Save again.",
     },
     transcript: {
       view: "View",

@@ -21,6 +21,8 @@ export async function transcribeAudio(input: {
   filename: string;
   language: TranscriptLanguage;
   contextBias: string[];
+  /** Gives up when it fires, so a slow answer fails the run instead of outliving it. */
+  signal?: AbortSignal;
 }): Promise<RawSegment[]> {
   if (!env.MISTRAL_API_KEY) throw new Error("MISTRAL_API_KEY is not set");
 
@@ -37,6 +39,7 @@ export async function transcribeAudio(input: {
     method: "POST",
     headers: { Authorization: `Bearer ${env.MISTRAL_API_KEY}` },
     body,
+    signal: input.signal,
   });
   if (!res.ok) {
     throw new Error(`Mistral transcription failed: ${res.status} ${(await res.text()).slice(0, 300)}`);

@@ -48,6 +48,19 @@ describe("recorder state", () => {
     expect(done).toMatchObject({ phase: "ready", transcriptId: "t1", speakerCount: 3, progress: 100 });
   });
 
+  it("gives a new gesprek back the recording this tab made before", () => {
+    const earlier = { id: "t1", status: "ready", language: "en", durationSec: 1902, speakerCount: 3 } as const;
+    expect(run([{ type: "restored", transcript: earlier }])).toMatchObject({
+      phase: "ready",
+      language: "en",
+      durationSec: 1902,
+      transcriptId: "t1",
+    });
+    // Not over a recording that has started in the meantime.
+    const recording = run([{ type: "started" }]);
+    expect(recorderReducer(recording, { type: "restored", transcript: earlier })).toBe(recording);
+  });
+
   it("blocks the microphone, then lets the coach try again", () => {
     expect(run([{ type: "denied" }]).phase).toBe("denied");
     expect(run([{ type: "denied" }, { type: "retryMic" }]).phase).toBe("idle");

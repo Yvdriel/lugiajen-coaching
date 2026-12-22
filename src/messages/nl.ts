@@ -1006,6 +1006,7 @@ export const nl = {
         "De opname is niet geüpload en gaat verloren. Toch opslaan?",
       leaveConfirm:
         "De opname gaat verloren als je deze pagina verlaat. Toch verlaten?",
+      gone: "De opname is niet meer beschikbaar en is uit het gesprek gehaald. Sla opnieuw op.",
     },
     transcript: {
       view: "Weergave",

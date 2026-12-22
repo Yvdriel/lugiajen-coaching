@@ -2,7 +2,7 @@ import type { TranscriptLanguage, TranscriptStatus } from "./segments";
 
 /**
  * The gesprek recorder as a state machine, free of browser APIs so every state on
- * the design can be tested. The hook in `components/feedback/recorder.tsx` owns the
+ * the design can be tested. `components/forms/gesprek-recorder.tsx` owns the
  * microphone, the upload and the polling, and only reports what happened.
  */
 export type RecorderPhase =
@@ -29,6 +29,8 @@ export type RecorderState = {
 
 export type RecorderEvent =
   | { type: "setLanguage"; language: TranscriptLanguage }
+  /** A new gesprek got back the recording this tab made for it earlier. */
+  | { type: "restored"; transcript: InitialTranscript }
   | { type: "started" }
   | { type: "denied" }
   | { type: "retryMic" }
@@ -82,6 +84,8 @@ export function recorderReducer(state: RecorderState, event: RecorderEvent): Rec
   switch (event.type) {
     case "setLanguage":
       return phase === "idle" ? { ...state, language: event.language } : state;
+    case "restored":
+      return phase === "idle" ? initialRecorderState(event.transcript) : state;
     case "started":
       return phase === "idle" ? { ...state, phase: "recording", durationSec: 0 } : state;
     case "denied":

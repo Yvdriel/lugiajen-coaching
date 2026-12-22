@@ -3,11 +3,14 @@ import {
   athleteOfAudioPath,
   audioPathname,
   clock,
+  idOfAudioPath,
   settledStatus,
   speakerNamer,
   speakerStats,
   toPlainText,
+  strayAudio,
   toTurns,
+  TRANSCRIBE_BUDGET_MS,
   TRANSCRIBE_TIMEOUT_MS,
 } from "./segments";
 
@@ -111,5 +114,38 @@ describe("audio pathname", () => {
     expect(athleteOfAudioPath(`gesprek-audio/${athlete}/../secrets.webm`)).toBeNull();
     expect(athleteOfAudioPath(`other/${athlete}/${id}.webm`)).toBeNull();
     expect(athleteOfAudioPath(`gesprek-audio/${athlete}/${id}.exe`)).toBeNull();
+    expect(idOfAudioPath(`gesprek-audio/${athlete}/${id}.exe`)).toBeNull();
+  });
+
+  it("gives the transcript the id in the path, so a second registration finds the first", () => {
+    expect(idOfAudioPath(audioPathname(athlete, id, "audio/mp4"))).toBe(id);
+    expect(idOfAudioPath(audioPathname(athlete, id.toUpperCase(), "audio/webm"))).toBe(id);
+    expect(athleteOfAudioPath(audioPathname(athlete.toUpperCase(), id, "audio/webm"))).toBe(athlete);
+  });
+});
+
+describe("stray audio", () => {
+  const now = new Date("2026-12-22T08:00:00Z");
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 60 * 60 * 1000);
+  const dayAgo = hoursAgo(24);
+
+  it("is audio no transcript points at, once it is a day old", () => {
+    const blobs = [
+      { pathname: "gesprek-audio/a/kept-for-retry.webm", uploadedAt: hoursAgo(72) },
+      { pathname: "gesprek-audio/a/never-registered.webm", uploadedAt: hoursAgo(25) },
+      { pathname: "gesprek-audio/a/still-uploading.webm", uploadedAt: hoursAgo(1) },
+    ];
+    expect(strayAudio(blobs, new Set(["gesprek-audio/a/kept-for-retry.webm"]), dayAgo)).toEqual([
+      "gesprek-audio/a/never-registered.webm",
+    ]);
+    expect(strayAudio([], new Set(), dayAgo)).toEqual([]);
+  });
+});
+
+describe("the run's time budget", () => {
+  it("ends before the function does, and the row only counts as failed after both", () => {
+    const functionLimitMs = 300 * 1000; // `maxDuration` on the gesprek pages
+    expect(TRANSCRIBE_BUDGET_MS).toBeLessThan(functionLimitMs);
+    expect(TRANSCRIBE_TIMEOUT_MS).toBeGreaterThan(functionLimitMs);
   });
 });

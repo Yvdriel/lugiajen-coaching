@@ -32,6 +32,11 @@ import { getAthleteById } from "@/lib/queries/athletes";
 import { getAthleteKata } from "@/lib/queries/kata";
 import { getMessages } from "@/i18n/server";
 
+// The recorder on this page starts the transcription from a server action, and the
+// run goes on after the answer (`after`). Both share this limit: 300 seconds, the most
+// the plan allows. A 31 minute gesprek takes about 80 seconds to transcribe.
+export const maxDuration = 300;
+
 export default async function NewFeedbackPage({
   params,
   searchParams,

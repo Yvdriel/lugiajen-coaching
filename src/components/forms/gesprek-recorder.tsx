@@ -19,6 +19,7 @@ import { SegmentedChoice } from "@/components/ui/segmented";
 import {
   deleteTranscript,
   getTranscriptStatus,
+  getUnlinkedTranscript,
   retryTranscription,
   startTranscription,
 } from "@/features/transcripts/actions";
@@ -115,6 +116,38 @@ function release(capture: Capture) {
   void capture.wakeLock?.release().catch(() => {});
 }
 
+/** Keeps the screen on for this capture; a lock that arrives after it ended is let go. */
+async function keepAwake(capture: Capture, isCurrent: () => boolean) {
+  const lock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
+  if (isCurrent()) capture.wakeLock = lock;
+  else void lock?.release().catch(() => {});
+}
+
+// A new gesprek is not saved yet, so only this tab knows its recording. The id is
+// kept per athlete for the tab's lifetime, so going back, a reload or another
+// template gets the recording back instead of leaving it unlinked.
+const rememberKey = (athleteId: string) => `gesprek-recording:${athleteId}`;
+const remembered = {
+  get(athleteId: string): string | null {
+    try {
+      return window.sessionStorage.getItem(rememberKey(athleteId));
+    } catch {
+      return null;
+    }
+  },
+  set(athleteId: string, id: string | null) {
+    try {
+      if (id) window.sessionStorage.setItem(rememberKey(athleteId), id);
+      else window.sessionStorage.removeItem(rememberKey(athleteId));
+    } catch {
+      // Storage switched off: the recording is then only known while the page is open.
+    }
+  },
+};
+
+/** Marks the extra history entry that catches "back" while a recording is unsaved. */
+const BACK_GUARD = "gesprekRecorderGuard";
+
 /**
  * Holds one gesprek's recording. Render it inside the gesprek `<form>`: it posts the
  * transcript id with the form and refuses a save that would lose the recording.
@@ -138,11 +171,20 @@ export function RecorderProvider({
   const capture = useRef<Capture | null>(null);
   const audio = useRef<FinishedAudio | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  const mounted = useRef(true);
+  /** The coach already said yes to leaving; do not ask a second time. */
+  const leaving = useRef(false);
+  const starting = useRef(false);
+  const sending = useRef(false);
   const { phase, transcriptId } = state;
+  const unsaved = holdsUnsavedAudio(phase);
 
+  // Sending again is safe: the upload may write over itself until the recording is
+  // registered, and registering twice answers with the first registration.
   const sendAudio = useCallback(async () => {
     const a = audio.current;
-    if (!a) return;
+    if (!a || sending.current) return;
+    sending.current = true;
     try {
       if (!a.uploaded) {
         await upload(a.pathname, a.blob, {
@@ -164,34 +206,48 @@ export function RecorderProvider({
       });
       if (!res.ok) throw new Error("recording was not accepted");
       audio.current = null;
+      if (!feedbackId) remembered.set(athleteId, res.id);
       dispatch({ type: "uploaded", transcriptId: res.id });
     } catch (err) {
       console.error("[recorder] upload failed", err);
       dispatch({ type: "uploadFailed" });
+    } finally {
+      sending.current = false;
     }
   }, [athleteId, feedbackId]);
 
   const start = useCallback(async () => {
-    if (capture.current) return;
+    // One start at a time: the microphone is only known once the browser answers, and
+    // a second tap in between would open a second one that nothing ever closes.
+    if (capture.current || starting.current) return;
+    starting.current = true;
     const language = state.language;
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
+    let meter: ReturnType<typeof setInterval> | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
+      // The coach left the page while the browser was still asking.
+      if (!mounted.current) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       const mimeType =
         ["audio/webm;codecs=opus", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
       const recorder = new MediaRecorder(stream, {
         ...(mimeType ? { mimeType } : {}),
         audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
       });
-      const context = new AudioContext();
+      context = new AudioContext();
       const analyser = context.createAnalyser();
       analyser.fftSize = 512;
       context.createMediaStreamSource(stream).connect(analyser);
       const buffer = new Uint8Array(analyser.fftSize);
 
       let shownSec = 0;
-      const meter = setInterval(() => {
+      meter = setInterval(() => {
         const c = capture.current;
         if (!c || c.recorder.state !== "recording") return;
         const loud = level(c.analyser, buffer);
@@ -248,10 +304,18 @@ export function RecorderProvider({
       recorder.start(1000);
       dispatch({ type: "started" });
       // Keep the screen on, so the device does not sleep mid-gesprek.
-      c.wakeLock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
+      void keepAwake(c, () => capture.current === c);
     } catch (err) {
       console.error("[recorder] microphone unavailable", err);
+      // Whatever was opened before it went wrong is closed again: no microphone
+      // stays on behind a recorder that says it has none.
+      clearInterval(meter);
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      void context?.close().catch(() => {});
+      if (capture.current?.stream === stream) capture.current = null;
       dispatch({ type: "denied" });
+    } finally {
+      starting.current = false;
     }
   }, [athleteId, sendAudio, state.language]);
 
@@ -305,8 +369,53 @@ export function RecorderProvider({
   const remove = useCallback(async () => {
     if (!transcriptId || !window.confirm(t.confirmDeleteRecording)) return;
     const res = await deleteTranscript(transcriptId).catch(() => ({ ok: false }));
-    if (res.ok) dispatch({ type: "deleted" });
-  }, [transcriptId, t.confirmDeleteRecording]);
+    if (!res.ok) return;
+    if (!feedbackId) remembered.set(athleteId, null);
+    dispatch({ type: "deleted" });
+  }, [athleteId, feedbackId, transcriptId, t.confirmDeleteRecording]);
+
+  // A new gesprek: pick up the recording this tab made for it before the page was
+  // left or reloaded.
+  useEffect(() => {
+    if (feedbackId || initial) return;
+    const id = remembered.get(athleteId);
+    if (!id) return;
+    let live = true;
+    getUnlinkedTranscript(id, athleteId)
+      .then((transcript) => {
+        if (!live) return;
+        if (transcript) dispatch({ type: "restored", transcript });
+        else remembered.set(athleteId, null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [athleteId, feedbackId, initial]);
+
+  // An unlinked recording is dropped after a day. When the coach comes back to the
+  // tab, or saves, make sure it is still there instead of showing one that is gone.
+  useEffect(() => {
+    if (feedbackId || !transcriptId || (phase !== "ready" && phase !== "transcriptFailed")) return;
+    let live = true;
+    const check = async () => {
+      const res = await getTranscriptStatus(transcriptId).catch(() => undefined);
+      if (!live || res !== null) return;
+      remembered.set(athleteId, null);
+      dispatch({ type: "deleted" });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    const form = field.current?.form;
+    document.addEventListener("visibilitychange", onVisible);
+    form?.addEventListener("submit", check);
+    return () => {
+      live = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      form?.removeEventListener("submit", check);
+    };
+  }, [athleteId, feedbackId, phase, transcriptId]);
 
   // Follow the transcription until it is ready or failed.
   useEffect(() => {
@@ -315,20 +424,27 @@ export function RecorderProvider({
     const timer = setInterval(async () => {
       const res = await getTranscriptStatus(transcriptId).catch(() => undefined);
       if (!live || res === undefined) return;
-      if (res === null) dispatch({ type: "deleted" });
-      else if (res.status !== "transcribing") dispatch({ type: "status", ...res });
+      if (res === null) {
+        if (!feedbackId) remembered.set(athleteId, null);
+        dispatch({ type: "deleted" });
+      } else if (res.status !== "transcribing") dispatch({ type: "status", ...res });
     }, POLL_MS);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [phase, transcriptId]);
+  }, [athleteId, feedbackId, phase, transcriptId]);
 
   // While the recording exists only in this tab: warn before leaving, and refuse a
   // save that would throw it away.
   useEffect(() => {
     if (!holdsUnsavedAudio(phase)) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (leaving.current) return;
+      e.preventDefault();
+      // Older Safari only asks when this is set.
+      e.returnValue = "";
+    };
     const onClick = (e: MouseEvent) => {
       const link = (e.target as HTMLElement).closest?.("a[href]");
       if (!link || link.getAttribute("target") === "_blank") return;
@@ -357,30 +473,64 @@ export function RecorderProvider({
     };
   }, [phase, t.leaveConfirm, t.saveLosesRecording, t.waitForUpload, t.stopFirst]);
 
+  // The same for the back button and the back swipe, which no click or unload sees:
+  // an extra history entry for this page takes the first "back", and the coach is
+  // asked before a second one really leaves.
+  const skipPops = useRef(0);
+  useEffect(() => {
+    if (!unsaved) return;
+    const arm = () => window.history.pushState({ [BACK_GUARD]: true }, "", window.location.href);
+    leaving.current = false;
+    const onPopState = () => {
+      if (skipPops.current > 0) {
+        skipPops.current -= 1;
+        return;
+      }
+      if (leaving.current) return;
+      if (window.confirm(t.leaveConfirm)) {
+        leaving.current = true;
+        window.history.back();
+      } else {
+        arm();
+      }
+    };
+    arm();
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      // Still on the extra entry (the recording got uploaded): take it away again.
+      if (!leaving.current && window.history.state?.[BACK_GUARD]) {
+        skipPops.current += 1;
+        window.history.back();
+      }
+    };
+  }, [unsaved, t.leaveConfirm]);
+
   // The wake lock drops when the tab is hidden; take it again when it is back.
   useEffect(() => {
     if (phase !== "recording" && phase !== "paused") return;
-    const onVisible = async () => {
+    const onVisible = () => {
       const c = capture.current;
       if (!c || document.visibilityState !== "visible") return;
-      c.wakeLock = (await navigator.wakeLock?.request("screen").catch(() => null)) ?? null;
+      void keepAwake(c, () => capture.current === c);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [phase]);
 
   // Leaving the page: let go of the microphone.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       const c = capture.current;
       if (!c) return;
       c.recorder.onstop = null;
       if (c.recorder.state !== "inactive") c.recorder.stop();
       release(c);
       capture.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const api = useMemo<RecorderApi>(
     () => ({

@@ -12,6 +12,7 @@ import { getAthleteById } from "@/lib/queries/athletes";
 import { getFeedbackById } from "@/lib/queries/feedback";
 import { getTranscriptByFeedbackId, getTranscriptById } from "@/lib/queries/transcripts";
 import { transcriptionConfigured } from "./mistral";
+import type { InitialTranscript } from "./recorder-state";
 import { deleteAudio, runTranscription } from "./run";
 import {
   type StartTranscriptionInput,
@@ -20,6 +21,7 @@ import {
 } from "./schema";
 import {
   athleteOfAudioPath,
+  idOfAudioPath,
   settledStatus,
   speakerStats,
   type TranscriptStatus,
@@ -40,6 +42,10 @@ export type TranscriptStatusResult = { status: TranscriptStatus; speakerCount: n
 /**
  * Registers an uploaded recording and starts transcribing it in the background.
  * Returns the transcript id the gesprek form posts on save, or `ok: false`.
+ *
+ * Safe to call again for the same recording (the recorder does, when the answer got
+ * lost on the way back): the row takes the id in the pathname, so the second call
+ * finds the first one's row instead of starting a second run on the same audio.
  */
 export async function startTranscription(
   input: StartTranscriptionInput,
@@ -50,8 +56,20 @@ export async function startTranscription(
   const { athleteId, feedbackId, pathname, language, durationSec } = parsed.data;
 
   // The pathname is client-supplied: it must be a recording of this very athlete.
-  if (athleteOfAudioPath(pathname) !== athleteId.toLowerCase()) return { ok: false };
+  const id = idOfAudioPath(pathname);
+  if (!id || athleteOfAudioPath(pathname) !== athleteId.toLowerCase()) return { ok: false };
   if (!(await getAthleteById(athleteId))) return { ok: false };
+
+  // Registered before: the same recording of the same gesprek, nothing to start.
+  const registered = async (): Promise<{ ok: true; id: string } | { ok: false }> => {
+    const row = await getTranscriptById(id);
+    return row && row.athleteId === athleteId.toLowerCase() && row.feedbackId === feedbackId
+      ? { ok: true, id }
+      : { ok: false };
+  };
+  const again = await registered();
+  if (again.ok) return again;
+
   if (feedbackId) {
     const form = await getFeedbackById(feedbackId);
     if (!form || form.athleteId !== athleteId) return { ok: false };
@@ -61,12 +79,34 @@ export async function startTranscription(
 
   const [row] = await db
     .insert(feedbackTranscripts)
-    .values({ athleteId, feedbackId, language, durationSec, audioPathname: pathname })
+    .values({ id, athleteId, feedbackId, language, durationSec, audioPathname: pathname })
+    .onConflictDoNothing()
     .returning({ id: feedbackTranscripts.id });
-  if (!row) return { ok: false };
+  // Lost a race with the same call: its row is the one to report.
+  if (!row) return registered();
 
   after(() => runTranscription(row.id));
   return { ok: true, id: row.id };
+}
+
+/**
+ * The recording this tab made for a gesprek that is not saved yet, so the form can
+ * pick it up again after a reload or going back. Null once it is linked or gone.
+ */
+export async function getUnlinkedTranscript(
+  id: string,
+  athleteId: string,
+): Promise<InitialTranscript | null> {
+  await requireSession();
+  const row = await getTranscriptById(id);
+  if (!row || row.athleteId !== athleteId.toLowerCase() || row.feedbackId !== null) return null;
+  return {
+    id: row.id,
+    status: settledStatus(row),
+    language: row.language,
+    durationSec: row.durationSec,
+    speakerCount: speakerStats(row.segments).length,
+  };
 }
 
 /** Where a transcription stands; the recorder polls this. */

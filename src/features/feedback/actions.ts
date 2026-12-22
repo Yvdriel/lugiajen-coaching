@@ -13,6 +13,7 @@ import {
   feedbackTranscripts,
 } from "@/db/schema";
 import { resolveRecipient } from "@/features/athletes/consent";
+import { deleteAudio } from "@/features/transcripts/run";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { sendCoachSubmittedNotice, sendPrepareInvite } from "@/lib/email/send";
@@ -25,6 +26,7 @@ import {
   getPreviousMeeting,
 } from "@/lib/queries/feedback";
 import { getAthleteKata } from "@/lib/queries/kata";
+import { getTranscriptByFeedbackId, getTranscriptById } from "@/lib/queries/transcripts";
 import { prepareRateLimiter } from "@/lib/rate-limit";
 import { nl } from "@/messages/nl";
 import {
@@ -129,6 +131,17 @@ function linkTranscript(formData: FormData, athleteId: string, feedbackId: strin
         ),
       ),
   ];
+}
+
+/**
+ * True when the form posts a recording that cannot be attached any more: an unlinked
+ * recording is dropped after a day, and a tab can stay open longer than that.
+ */
+async function postedRecordingIsGone(formData: FormData, athleteId: string): Promise<boolean> {
+  const transcriptId = String(formData.get("transcriptId") ?? "");
+  if (!UUID_RE.test(transcriptId)) return false;
+  const row = await getTranscriptById(transcriptId);
+  return !row || row.athleteId !== athleteId || row.feedbackId !== null;
 }
 
 export type FeedbackFormState = {
@@ -276,6 +289,12 @@ export async function createFeedback(
   const parsed = parseFeedback(formData);
   if (!parsed.success) {
     return { ok: false, fieldErrors: toFieldErrors(parsed.error.issues) };
+  }
+
+  // Say so instead of saving a gesprek that silently lost its recording. The recorder
+  // drops the id once it sees the recording is gone, so the next save goes through.
+  if (await postedRecordingIsGone(formData, athleteId)) {
+    return { ok: false, message: nl.feedback.recorder.gone };
   }
 
   // Generate the id up front so children + review writes can reference the new
@@ -615,7 +634,9 @@ export async function deleteFeedbackDraft(
   const id = String(formData.get("id") ?? "");
   if (!athleteId || !id) return { ok: false, message: "Onbekend gesprek." };
 
-  await db
+  // The transcript row goes with the gesprek (cascade); its audio does not.
+  const transcript = await getTranscriptByFeedbackId(id);
+  const deleted = await db
     .delete(feedbackForms)
     .where(
       and(
@@ -624,7 +645,9 @@ export async function deleteFeedbackDraft(
         // Never delete a finished gesprek through this path.
         ne(feedbackForms.status, "completed"),
       ),
-    );
+    )
+    .returning({ id: feedbackForms.id });
+  if (deleted.length > 0 && transcript?.audioPathname) await deleteAudio(transcript.audioPathname);
 
   revalidatePath(`/athletes/${athleteId}`);
   redirect(`/athletes/${athleteId}?tab=feedback`);
