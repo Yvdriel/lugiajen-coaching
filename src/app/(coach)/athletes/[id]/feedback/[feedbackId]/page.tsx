@@ -7,6 +7,11 @@ import { type CheckItem, FeedbackCheck } from "@/components/display/feedback-che
 import { FeedbackDetail } from "@/components/display/feedback-detail";
 import { NextGesprekButton } from "@/components/display/feedback-list";
 import { LONG_DATE, SHORT_DATE } from "@/components/display/feedback-rows";
+import {
+  TranscriptSpeakers,
+  TranscriptStatus,
+  TranscriptView,
+} from "@/components/display/transcript-view";
 import { FeedbackFormCadet } from "@/components/forms/feedback-form-cadet";
 import { FeedbackFormJunior } from "@/components/forms/feedback-form-junior";
 import { FeedbackFormSenior } from "@/components/forms/feedback-form-senior";
@@ -22,6 +27,7 @@ import { PillLink, pillClass, PrimaryLink } from "@/components/ui/actions";
 import { EmptyLine } from "@/components/ui/grouped-list";
 import { SHEET_ROOM, SidePanel } from "@/components/ui/panel";
 import { BackLink, Screen, ScreenMain, SectionTitle } from "@/components/ui/screen";
+import { SegmentedNav } from "@/components/ui/segmented";
 import { Dock, DockNote } from "@/components/ui/side-sheet";
 import { resolveRecipient } from "@/features/athletes/consent";
 import { completeFeedback, updateFeedback } from "@/features/feedback/actions";
@@ -36,6 +42,13 @@ import {
   feedbackToValues,
   kataRatingValues,
 } from "@/features/feedback/values";
+import { transcriptionConfigured } from "@/features/transcripts/mistral";
+import {
+  settledStatus,
+  speakerNamer,
+  speakerStats,
+  toPlainText,
+} from "@/features/transcripts/segments";
 import { calculateAge, getCategories } from "@/lib/categories";
 import { getAthleteById } from "@/lib/queries/athletes";
 import {
@@ -46,21 +59,27 @@ import {
   getFeedbackKataRatings,
 } from "@/lib/queries/feedback";
 import { getAthleteKata } from "@/lib/queries/kata";
+import { getTranscriptByFeedbackId } from "@/lib/queries/transcripts";
 import { formatDate } from "@/i18n/format";
 import { getLocale, getMessages } from "@/i18n/server";
+
+// The recorder on this page starts the transcription from a server action, and the
+// run goes on after the answer (`after`). Both share this limit: 300 seconds, the most
+// the plan allows. A 31 minute gesprek takes about 80 seconds to transcribe.
+export const maxDuration = 300;
 
 export default async function FeedbackDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string; feedbackId: string }>;
-  searchParams: Promise<{ edit?: string }>;
+  searchParams: Promise<{ edit?: string; view?: string }>;
 }) {
   const nl = await getMessages();
   const locale = await getLocale();
   const { id, feedbackId } = await params;
-  const { edit } = await searchParams;
-  const [a, form, kata, kataRatings, goals, actions, allForms] = await Promise.all([
+  const { edit, view } = await searchParams;
+  const [a, form, kata, kataRatings, goals, actions, allForms, transcript] = await Promise.all([
     getAthleteById(id),
     getFeedbackById(feedbackId),
     getAthleteKata(id),
@@ -68,6 +87,7 @@ export default async function FeedbackDetailPage({
     getFeedbackGoals(feedbackId),
     getFeedbackActionItems(feedbackId),
     getFeedbackForms(id),
+    getTranscriptByFeedbackId(feedbackId),
   ]);
   if (!a || !form || form.athleteId !== a.id) notFound();
 
@@ -84,6 +104,10 @@ export default async function FeedbackDetailPage({
   const isSubmitted = form.status === "athlete_submitted";
   const isCompleted = form.status === "completed";
   const editing = edit === "1" && !isDraft;
+  // The recording of this gesprek, if there is one (coach-only).
+  const transcriptStatus = transcript ? settledStatus(transcript) : null;
+  const speakers = transcript ? speakerStats(transcript.segments) : [];
+  const showTranscript = Boolean(transcript) && view === "transcript" && !editing;
   // Competition section (CADET+): the window of competitions since the previous
   // meeting, coach feedback paired with the athlete's reflection. Skipped for U12 and
   // for the bare draft (no meeting yet).
@@ -127,6 +151,21 @@ export default async function FeedbackDetailPage({
     action: isSubmitted ? completeFeedback : updateFeedback,
     submitLabel: isSubmitted ? f.complete : nl.common.save,
     lockSideA: isSubmitted,
+    // Record this gesprek, or show where its recording stands.
+    recorder:
+      transcript && transcriptStatus
+        ? {
+            initial: {
+              id: transcript.id,
+              status: transcriptStatus,
+              language: transcript.language,
+              durationSec: transcript.durationSec,
+              speakerCount: speakers.length,
+            },
+          }
+        : transcriptionConfigured()
+          ? { initial: null }
+          : undefined,
   };
 
   const dob = new Date(a.dateOfBirth);
@@ -236,6 +275,21 @@ export default async function FeedbackDetailPage({
         title={editing ? f.edit : title}
         description={editing ? title : description}
       />
+      {transcript && !editing ? (
+        <SegmentedNav
+          label={f.transcript.view}
+          size="sm"
+          className="self-start"
+          items={[
+            { href: selfHref, label: f.transcript.tabs.gesprek, current: !showTranscript },
+            {
+              href: `${selfHref}?view=transcript`,
+              label: f.transcript.tabs.transcript,
+              current: showTranscript,
+            },
+          ]}
+        />
+      ) : null}
     </>
   );
   // Clip reel: curate before the meeting; play-only during and after it.
@@ -273,6 +327,53 @@ export default async function FeedbackDetailPage({
 
   let main: ReactNode;
   let panel: ReactNode = null;
+
+  if (showTranscript && transcript && transcriptStatus) {
+    // The transcript replaces the gesprek's own content; "Gesprek" switches back.
+    if (transcriptStatus === "ready") {
+      const nameOf = speakerNamer(transcript.segments, transcript.speakerNames, (n) =>
+        f.transcript.speaker.replace("{n}", String(n)),
+      );
+      main = (
+        <TranscriptView
+          segments={transcript.segments}
+          names={Object.fromEntries(speakers.map((s) => [s.id, nameOf(s.id)]))}
+          durationSec={transcript.durationSec}
+        />
+      );
+      if (speakers.length > 0) {
+        panel = (
+          <SidePanel label={f.transcript.speakersTitle} title={f.transcript.speakersTitle}>
+            <TranscriptSpeakers
+              id={transcript.id}
+              speakers={speakers}
+              picked={transcript.speakerNames}
+              athleteName={name}
+              text={toPlainText(transcript.segments, nameOf)}
+              doneHref={selfHref}
+            />
+          </SidePanel>
+        );
+      }
+    } else {
+      main = (
+        <TranscriptStatus
+          id={transcript.id}
+          status={transcriptStatus}
+          durationSec={transcript.durationSec}
+        />
+      );
+    }
+    return (
+      <Screen>
+        <ScreenMain className={panel ? undefined : SHEET_ROOM}>
+          {header}
+          {main}
+        </ScreenMain>
+        {panel}
+      </Screen>
+    );
+  }
 
   if (isDraft) {
     // Awaiting the athlete: nothing to read yet; link actions in the panel and dock.

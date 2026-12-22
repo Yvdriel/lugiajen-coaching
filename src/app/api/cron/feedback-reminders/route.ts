@@ -1,6 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { athletes, feedbackForms } from "@/db/schema";
 import { resolveRecipient } from "@/features/athletes/consent";
+import { cleanUpRecordings } from "@/features/transcripts/run";
 import { db } from "@/lib/db";
 import { sendPrepareInvite } from "@/lib/email/send";
 import { env } from "@/lib/env";
@@ -13,9 +14,12 @@ export const dynamic = "force-dynamic";
 const REMINDER_AFTER_DAYS = 3;
 
 /**
- * Daily Vercel cron: nudge athletes who still haven't submitted their prepare form.
- * Guarded by CRON_SECRET. Skips consent-blocked / no-email athletes (resolveRecipient)
- * and forms whose meeting date has already passed.
+ * Daily Vercel cron, guarded by CRON_SECRET. Two jobs:
+ * - clean up gesprek recordings (unlinked transcripts, recordings that kept failing,
+ *   audio no transcript points at);
+ * - nudge athletes who still haven't submitted their prepare form. Skips
+ *   consent-blocked / no-email athletes (resolveRecipient) and forms whose meeting
+ *   date has already passed.
  */
 export async function GET(req: Request): Promise<Response> {
   const authHeader = req.headers.get("authorization");
@@ -24,6 +28,9 @@ export async function GET(req: Request): Promise<Response> {
   }
 
   const now = new Date();
+  // First, and with its own error handling: a reminder that throws must not leave
+  // recordings in storage.
+  const recordings = await cleanUpRecordings(now);
   const today = now.toISOString().slice(0, 10);
   const threshold = new Date(
     now.getTime() - REMINDER_AFTER_DAYS * 24 * 60 * 60 * 1000,
@@ -80,5 +87,5 @@ export async function GET(req: Request): Promise<Response> {
     sent++;
   }
 
-  return Response.json({ sent, skipped, candidates: rows.length });
+  return Response.json({ sent, skipped, candidates: rows.length, recordings });
 }
